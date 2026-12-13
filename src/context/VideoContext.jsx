@@ -1,4 +1,10 @@
-import { createContext, useContext, useEffect } from "react";
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useMemo,
+    useState,
+} from "react";
 import useLocalStorage from "../hooks/useLocalStorage";
 
 const VideoContext = createContext();
@@ -14,15 +20,15 @@ export function VideoProvider({ children }) {
         []
     );
 
-    const toggleFavourite = (videoId) => {
+    const toggleFavourite = useCallback((videoId) => {
         const id = Number(videoId);
 
-        if (favourites.includes(id)) {
-            setFavourites(favourites.filter((item) => item !== id));
-        } else {
-            setFavourites([...favourites, id]);
-        }
-    };
+        setFavourites((current) =>
+            current.includes(id)
+                ? current.filter((item) => item !== id)
+                : [...current, id]
+        );
+    }, []);
 
     const isFavourite = (videoId) => {
         return favourites.includes(Number(videoId));
@@ -153,25 +159,25 @@ export function VideoProvider({ children }) {
         []
     );
 
-    const addToRecentlyWatched = (videoId) => {
+    const addToRecentlyWatched = useCallback((videoId) => {
         const id = Number(videoId);
 
-        const updated = [
+        setRecentlyWatched((current) => [
             id,
-            ...recentlyWatched.filter((item) => item !== id),
-        ].slice(0, 6);
-
-        setRecentlyWatched(updated);
-    };
+            ...current.filter((item) => item !== id),
+        ].slice(0, 6));
+    }, []);
 
     // -------------------------
     // CLEAR WATCH HISTORY
     // -------------------------
-    const clearRecentlyWatched = () => {
+    const clearRecentlyWatched = useCallback(() => {
         setRecentlyWatched([]);
-    };
+    }, []);
 
     return (
+        
+
         <VideoContext.Provider
             value={{
                 favourites,

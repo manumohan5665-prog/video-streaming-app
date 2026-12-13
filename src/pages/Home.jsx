@@ -204,10 +204,11 @@ function Home() {
 
                                 <div className="video-grid">
 
-                                    {filteredVideos.map((video) => (
+                                    {filteredVideos.map((video, index) => (
                                         <VideoCard
                                             key={video.id}
                                             video={video}
+                                            priority={index < 4}
                                         />
                                     ))}
 
@@ -218,7 +219,7 @@ function Home() {
                                 <div className="empty-state">
 
                                     <div className="empty-icon">
-                                        <Clapperboard size={20} strokeWidth={2}/>
+                                        <Clapperboard size={20} strokeWidth={2} />
                                     </div>
 
                                     <h3>
@@ -293,10 +294,11 @@ function Home() {
 
                             <div className="video-grid">
 
-                                {trendingVideos.map((video) => (
+                                {trendingVideos.map((video, index) => (
                                     <VideoCard
                                         key={video.id}
                                         video={video}
+                                        priority={index < 3}
                                     />
                                 ))}
 

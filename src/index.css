@@ -585,6 +585,28 @@ img {
     padding: 100px 30px 40px;
 }
 
+.page-loader {
+    min-height: 60vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.page-loader-spinner {
+    width: 32px;
+    height: 32px;
+    border: 3px solid var(--border-secondary);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: page-spin 0.7s linear infinite;
+}
+
+@keyframes page-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 /* =========================
    VIDEO CARDS
 ========================= */
@@ -593,6 +615,7 @@ img {
     width: 100%;
     min-width: 0;
     transition: transform 0.2s ease;
+    contain: layout paint;
 }
 
 .video-card:hover {
@@ -622,6 +645,9 @@ img {
     transition:
         transform 0.35s ease,
         filter 0.35s ease;
+
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
 }
 
 .thumbnail-wrapper:hover .video-thumbnail {
@@ -2699,10 +2725,23 @@ img {
     }
 }
 
+.video-card:hover {
+    transform: none;
+}
+
+.video-card:hover .video-thumbnail {
+    transform: none;
+}
+
+.thumbnail-play {
+    display: none;
+}
+
 @media (max-width: 550px) {
 
     .video-grid {
         grid-template-columns: 1fr;
+        gap: 24px 0;
     }
 
 }

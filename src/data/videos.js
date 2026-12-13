@@ -155,6 +155,7 @@ const videos = [
             "https://images.unsplash.com/photo-1527529482837-4698179dc6ce",
         videoUrl: "https://www.youtube.com/embed/5Peo-ivmupE",
     },
+
 ];
 
 export default videos;

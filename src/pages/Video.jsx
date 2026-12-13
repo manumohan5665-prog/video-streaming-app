@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     Link,
     useParams,
@@ -142,8 +142,9 @@ function Video() {
         );
     }
 
-    const recommendedVideos = videos.filter(
-        (item) => item.id !== video.id
+    const recommendedVideos = useMemo(
+        () => videos.filter(item => item.id !== video.id),
+        [video]
     );
 
     const [showPlaylistMenu, setShowPlaylistMenu] = useState(false);

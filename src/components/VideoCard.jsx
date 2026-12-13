@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { memo } from "react";
 import { Play } from "lucide-react";
 
-function VideoCard({ video }) {
+function VideoCard({ video, priority = false }) {
     const handleImageError = (e) => {
         e.currentTarget.src =
             "https://placehold.co/640x360/181818/ffffff?text=Streamly";
@@ -18,8 +18,11 @@ function VideoCard({ video }) {
                     src={video.thumbnail}
                     alt={video.title}
                     className="video-thumbnail"
-                    loading="lazy"
+                    loading={priority ? "eager" : "lazy"}
+                    fetchPriority={priority ? "high" : "low"}
                     decoding="async"
+                    width="640"
+                    height="360"
                     onError={handleImageError}
                 />
 
