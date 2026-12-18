@@ -2,8 +2,10 @@ const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
 const helmet = require("helmet");
-const connectDB = require("./config/db");
 const mongoose = require("mongoose");
+
+const connectDB = require("./config/db");
+const authRoutes = require("./routes/authRoutes");
 
 // Load environment variables
 dotenv.config();
@@ -22,11 +24,14 @@ app.use(
 
 app.use(express.json());
 
+// Authentication routes
+app.use("/api/auth", authRoutes);
+
 // Test route
 app.get("/", (req, res) => {
     res.status(200).json({
         success: true,
-        message: "Streamly API is running!",
+        message: "Vidtube API is running!",
     });
 });
 
@@ -58,9 +63,15 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
     await connectDB();
 
+    // Ensure the unique email index is ready
+    await mongoose.model("User").init();
+
     app.listen(PORT, () => {
         console.log(`Vidtube server running on port ${PORT}`);
     });
 };
 
-startServer();
+startServer().catch((error) => {
+    console.error("Server startup failed:", error.name);
+    process.exit(1);
+});
