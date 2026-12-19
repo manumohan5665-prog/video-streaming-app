@@ -68,6 +68,14 @@ const protect = async (req, res, next) => {
             });
         }
 
+        // Verify token version
+        if (decoded.tokenVersion !== user.tokenVersion) {
+            return res.status(401).json({
+                success: false,
+                message: "Session expired. Please login again",
+            });
+        }
+        
         // Attach authenticated user to request
         req.user = user;
 

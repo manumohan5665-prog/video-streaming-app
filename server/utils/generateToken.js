@@ -1,9 +1,12 @@
 const jwt = require("jsonwebtoken");
 
 // Generate JWT access token
-const generateToken = (userId) => {
+const generateToken = (userId, tokenVersion) => {
     return jwt.sign(
-        { id: userId.toString() },
+        {
+            id: userId.toString(),
+            tokenVersion,
+        },
         process.env.JWT_SECRET,
         {
             algorithm: "HS256",

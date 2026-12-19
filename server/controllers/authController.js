@@ -164,7 +164,10 @@ const login = async (req, res) => {
         }
 
         // Generate JWT token
-        const token = generateToken(user._id);
+        const token = generateToken(
+            user._id,
+            user.tokenVersion
+        );
 
         // Return successful login response
         return res.status(200).json({
@@ -190,23 +193,233 @@ const login = async (req, res) => {
     }
 };
 
-// Test authenticated user
-const getProtectedUser = (req, res) => {
-  return res.status(200).json({
-    success: true,
-    message: "Protected route accessed successfully",
-    user: {
-      id: req.user._id,
-      name: req.user.name,
-      email: req.user.email,
-      role: req.user.role,
-      isActive: req.user.isActive,
-    },
-  });
+
+// Get authenticated user profile
+const getMe = (req, res) => {
+    return res.status(200).json({
+        success: true,
+        user: {
+            id: req.user._id,
+            name: req.user.name,
+            email: req.user.email,
+            avatar: req.user.avatar,
+            role: req.user.role,
+            isActive: req.user.isActive,
+            createdAt: req.user.createdAt,
+            updatedAt: req.user.updatedAt,
+        },
+    });
+};
+
+
+// Update authenticated user profile
+const updateProfile = async (req, res) => {
+    try {
+        const { name, avatar } = req.body || {};
+
+        // Check whether fields were provided
+        if (name === undefined && avatar === undefined) {
+            return res.status(400).json({
+                success: false,
+                message: "Provide name or avatar to update",
+            });
+        }
+
+        const user = req.user;
+
+        // Validate and update name
+        if (name !== undefined) {
+            if (
+                typeof name !== "string" ||
+                name.trim().length < 2 ||
+                name.trim().length > 50
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Name must contain 2 to 50 characters",
+                });
+            }
+
+            user.name = name.trim();
+        }
+
+        // Validate and update avatar
+        if (avatar !== undefined) {
+            if (
+                typeof avatar !== "string" ||
+                avatar.length > 2048
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid avatar URL",
+                });
+            }
+
+            const avatarUrl = avatar.trim();
+
+            if (avatarUrl !== "") {
+                try {
+                    const url = new URL(avatarUrl);
+
+                    if (url.protocol !== "https:") {
+                        throw new Error("Invalid protocol");
+                    }
+                } catch {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Avatar must be a valid HTTPS URL",
+                    });
+                }
+            }
+
+            user.avatar = avatarUrl;
+        }
+
+        // Save updated profile
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile updated successfully",
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                avatar: user.avatar,
+                role: user.role,
+                updatedAt: user.updatedAt,
+            },
+        });
+
+    } catch (error) {
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: Object.values(error.errors)
+                    .map((err) => err.message)
+                    .join(", "),
+            });
+        }
+
+        console.error("Update Profile Error:", error.name);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+
+// Change authenticated user password
+const changePassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword } =
+            req.body || {};
+
+        // Validate required fields
+        if (
+            typeof currentPassword !== "string" ||
+            typeof newPassword !== "string" ||
+            !currentPassword.trim() ||
+            !newPassword.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Current and new passwords are required",
+            });
+        }
+
+        // Validate new password
+        if (newPassword.length < 8) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be at least 8 characters",
+            });
+        }
+
+        // Prevent Bcrypt truncation
+        if (
+            Buffer.byteLength(currentPassword, "utf8") > 72 ||
+            Buffer.byteLength(newPassword, "utf8") > 72
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Password cannot exceed 72 bytes",
+            });
+        }
+
+        // Retrieve user with password hash
+        const user = await User.findById(
+            req.user._id
+        ).select("+password");
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found",
+            });
+        }
+
+        if (!user.isActive) {
+            return res.status(403).json({
+                success: false,
+                message: "Your account has been deactivated",
+            });
+        }
+
+        // Verify current password
+        const isMatch = await user.comparePassword(
+            currentPassword
+        );
+
+        if (!isMatch) {
+            return res.status(400).json({
+                success: false,
+                message: "Current password is incorrect",
+            });
+        }
+
+        // Prevent reuse of current password
+        const isSamePassword = await user.comparePassword(
+            newPassword
+        );
+
+        if (isSamePassword) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be different",
+            });
+        }
+
+        // Assign new password
+        user.password = newPassword;
+
+        // Invalidate previously issued tokens
+        user.$inc("tokenVersion", 1);
+
+        // Save password and token version
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Password changed successfully",
+        });
+
+    } catch (error) {
+        console.error("Change Password Error:", error.name);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
 };
 
 module.exports = {
     signup,
     login,
-    getProtectedUser,
+    getMe,
+    updateProfile,
+    changePassword,
 };
