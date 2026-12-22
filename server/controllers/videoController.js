@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Video = require("../models/Video");
 
 // Create a new video
@@ -132,6 +133,87 @@ const createVideo = async (req, res) => {
     }
 };
 
+// Get all published videos
+const getAllVideos = async (req, res) => {
+    try {
+        // Retrieve only published videos
+        const videos = await Video.find({
+            isPublished: true,
+        })
+            .select("-__v -addedBy")
+            .sort({ createdAt: -1, _id: -1 })
+            .lean();
+
+        return res.status(200).json({
+            success: true,
+            count: videos.length,
+            videos,
+        });
+
+    } catch (error) {
+        console.error(
+            "Get All Videos Error:",
+            error.name
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+// Get a published video by ID
+const getVideoById = async (req, res) => {
+    try {
+        // Extract video ID from URL
+        const { id } = req.params;
+
+        // Validate MongoDB ObjectId
+        if (!mongoose.isObjectIdOrHexString(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid video ID",
+            });
+        }
+
+        // Find published video
+        const video = await Video.findOne({
+            _id: id,
+            isPublished: true,
+        })
+            .select("-__v -addedBy")
+            .lean();
+
+        // Check whether video exists
+        if (!video) {
+            return res.status(404).json({
+                success: false,
+                message: "Video not found",
+            });
+        }
+
+        // Return video information
+        return res.status(200).json({
+            success: true,
+            video,
+        });
+
+    } catch (error) {
+        console.error(
+            "Get Video By ID Error:",
+            error.name
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
 module.exports = {
     createVideo,
+    getAllVideos,
+    getVideoById,
 };
