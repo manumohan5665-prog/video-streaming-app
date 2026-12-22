@@ -40,8 +40,23 @@ const passwordLimiter = rateLimit({
     },
 });
 
+// Video view rate limiter
+const videoViewLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+
+    message: {
+        success: false,
+        message: "Too many video view requests. Please try again later",
+    },
+});
+
 module.exports = {
     loginLimiter,
     signupLimiter,
     passwordLimiter,
+    videoViewLimiter,
 };
