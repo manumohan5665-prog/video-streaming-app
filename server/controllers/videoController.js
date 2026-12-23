@@ -2,6 +2,16 @@ const mongoose = require("mongoose");
 const Video = require("../models/Video");
 const escapeRegex = require("../utils/escapeRegex");
 
+const {
+    VIDEO_CATEGORIES,
+    normalizeCategory,
+} = require("../utils/videoCategories");
+const {
+    VIDEO_SORT_OPTIONS,
+    getVideoSort,
+} = require("../utils/videoSortOptions");
+const { getPagination } = require("../utils/pagination");
+
 // Create a new video
 const createVideo = async (req, res) => {
     try {
@@ -134,17 +144,26 @@ const createVideo = async (req, res) => {
     }
 };
 
-// Get all published videos with search
+// Get published videos with search, filtering,
+// sorting and pagination
 const getAllVideos = async (req, res) => {
     try {
-        const { search } = req.query;
+        const {
+            search,
+            category,
+            sort,
+            page,
+            limit,
+        } = req.query;
 
-        // Only return published videos
         const query = {
             isPublished: true,
         };
 
-        // Validate search parameter
+        // =========================
+        // SEARCH FUNCTIONALITY
+        // =========================
+
         if (search !== undefined) {
             if (typeof search !== "string") {
                 return res.status(400).json({
@@ -155,7 +174,6 @@ const getAllVideos = async (req, res) => {
 
             const searchTerm = search.trim();
 
-            // Limit search length
             if (searchTerm.length > 100) {
                 return res.status(400).json({
                     success: false,
@@ -163,7 +181,6 @@ const getAllVideos = async (req, res) => {
                 });
             }
 
-            // Apply search when provided
             if (searchTerm) {
                 const searchPattern = escapeRegex(searchTerm);
 
@@ -190,15 +207,126 @@ const getAllVideos = async (req, res) => {
             }
         }
 
-        // Retrieve matching videos
-        const videos = await Video.find(query)
-            .select("-__v -addedBy")
-            .sort({ createdAt: -1, _id: -1 })
-            .lean();
+        // =========================
+        // CATEGORY FILTERING
+        // =========================
+
+        if (category !== undefined) {
+            if (typeof category !== "string") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Category must be a string",
+                });
+            }
+
+            const categoryTerm = category.trim();
+
+            if (
+                categoryTerm &&
+                categoryTerm.toLowerCase() !== "all"
+            ) {
+                const normalizedCategory =
+                    normalizeCategory(categoryTerm);
+
+                if (!normalizedCategory) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid video category",
+                        allowedCategories: VIDEO_CATEGORIES,
+                    });
+                }
+
+                query.category = normalizedCategory;
+            }
+        }
+
+        // =========================
+        // VIDEO SORTING
+        // =========================
+
+        let sortOption = "latest";
+
+        if (sort !== undefined) {
+            if (typeof sort !== "string") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Sort must be a string",
+                });
+            }
+
+            const sortTerm = sort.trim().toLowerCase();
+
+            if (sortTerm) {
+                if (!VIDEO_SORT_OPTIONS.includes(sortTerm)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid sorting option",
+                        allowedSortOptions: VIDEO_SORT_OPTIONS,
+                    });
+                }
+
+                sortOption = sortTerm;
+            }
+        }
+
+        const sortBy = getVideoSort(sortOption);
+
+        // =========================
+        // PAGINATION
+        // =========================
+
+        const pagination = getPagination(page, limit);
+
+        if (pagination.error) {
+            return res.status(400).json({
+                success: false,
+                message: pagination.error,
+            });
+        }
+
+        const {
+            page: currentPage,
+            limit: pageLimit,
+            skip,
+        } = pagination;
+
+        // =========================
+        // DATABASE QUERIES
+        // =========================
+
+        const [totalVideos, videos] = await Promise.all([
+            Video.countDocuments(query),
+
+            Video.find(query)
+                .select("-__v -addedBy")
+                .sort(sortBy)
+                .skip(skip)
+                .limit(pageLimit)
+                .lean(),
+        ]);
+
+        const totalPages = Math.ceil(
+            totalVideos / pageLimit
+        );
+
+        // =========================
+        // SEND RESPONSE
+        // =========================
 
         return res.status(200).json({
             success: true,
             count: videos.length,
+
+            pagination: {
+                currentPage,
+                limit: pageLimit,
+                totalVideos,
+                totalPages,
+                hasNextPage: currentPage < totalPages,
+                hasPrevPage:
+                    totalPages > 0 && currentPage > 1,
+            },
+
             videos,
         });
 
@@ -529,6 +657,156 @@ const incrementVideoView = async (req, res) => {
     }
 };
 
+// Get published trending videos
+const getTrendingVideos = async (req, res) => {
+    try {
+        const { page, limit } = req.query;
+
+        // Only published trending videos
+        const query = {
+            isPublished: true,
+            trending: true,
+        };
+
+        // Validate pagination
+        const pagination = getPagination(page, limit);
+
+        if (pagination.error) {
+            return res.status(400).json({
+                success: false,
+                message: pagination.error,
+            });
+        }
+
+        const {
+            page: currentPage,
+            limit: pageLimit,
+            skip,
+        } = pagination;
+
+        // Retrieve trending videos and total count
+        const [totalVideos, videos] = await Promise.all([
+            Video.countDocuments(query),
+
+            Video.find(query)
+                .select("-__v -addedBy")
+                .sort(getVideoSort("popular"))
+                .skip(skip)
+                .limit(pageLimit)
+                .lean(),
+        ]);
+
+        // Calculate total pages
+        const totalPages = Math.ceil(
+            totalVideos / pageLimit
+        );
+
+        // Send response
+        return res.status(200).json({
+            success: true,
+            count: videos.length,
+
+            pagination: {
+                currentPage,
+                limit: pageLimit,
+                totalVideos,
+                totalPages,
+                hasNextPage: currentPage < totalPages,
+                hasPrevPage:
+                    totalPages > 0 && currentPage > 1,
+            },
+
+            videos,
+        });
+
+    } catch (error) {
+        console.error(
+            "Get Trending Videos Error:",
+            error.name
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+// Get published featured videos
+const getFeaturedVideos = async (req, res) => {
+    try {
+        const { page, limit } = req.query;
+
+        // Only published featured videos
+        const query = {
+            isPublished: true,
+            featured: true,
+        };
+
+        // Validate pagination parameters
+        const pagination = getPagination(page, limit);
+
+        if (pagination.error) {
+            return res.status(400).json({
+                success: false,
+                message: pagination.error,
+            });
+        }
+
+        const {
+            page: currentPage,
+            limit: pageLimit,
+            skip,
+        } = pagination;
+
+        // Retrieve featured videos and total count
+        const [totalVideos, videos] = await Promise.all([
+            Video.countDocuments(query),
+
+            Video.find(query)
+                .select("-__v -addedBy")
+                .sort(getVideoSort("latest"))
+                .skip(skip)
+                .limit(pageLimit)
+                .lean(),
+        ]);
+
+        // Calculate total pages
+        const totalPages = Math.ceil(
+            totalVideos / pageLimit
+        );
+
+        // Send response
+        return res.status(200).json({
+            success: true,
+            count: videos.length,
+
+            pagination: {
+                currentPage,
+                limit: pageLimit,
+                totalVideos,
+                totalPages,
+                hasNextPage: currentPage < totalPages,
+                hasPrevPage:
+                    totalPages > 0 && currentPage > 1,
+            },
+
+            videos,
+        });
+
+    } catch (error) {
+        console.error(
+            "Get Featured Videos Error:",
+            error.name
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
 module.exports = {
     createVideo,
     getAllVideos,
@@ -536,4 +814,6 @@ module.exports = {
     updateVideo,
     deleteVideo,
     incrementVideoView,
+    getTrendingVideos,
+    getFeaturedVideos,
 };

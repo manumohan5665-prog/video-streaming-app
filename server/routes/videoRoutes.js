@@ -1,4 +1,3 @@
-
 const express = require("express");
 
 const {
@@ -8,15 +7,13 @@ const {
     updateVideo,
     deleteVideo,
     incrementVideoView,
+    getTrendingVideos,
+    getFeaturedVideos,
 } = require("../controllers/videoController");
 
-const protect = require(
-    "../middleware/authMiddleware"
-);
+const protect = require("../middleware/authMiddleware");
 
-const authorizeRoles = require(
-    "../middleware/roleMiddleware"
-);
+const authorizeRoles = require("../middleware/roleMiddleware");
 
 const {
     videoViewLimiter,
@@ -24,20 +21,28 @@ const {
 
 const router = express.Router();
 
-// Get all published videos - Public
+// =========================
+// PUBLIC ROUTES
+// =========================
+
 router.get("/", getAllVideos);
 
-// Get published video by ID - Public
+router.get("/trending", getTrendingVideos);
+
+router.get("/featured", getFeaturedVideos);
+
 router.get("/:id", getVideoById);
 
-// Record video view - Public
 router.post(
     "/:id/view",
     videoViewLimiter,
     incrementVideoView
 );
 
-// Create video - Administrator only
+// =========================
+// ADMIN ROUTES
+// =========================
+
 router.post(
     "/",
     protect,
@@ -45,7 +50,6 @@ router.post(
     createVideo
 );
 
-// Update video - Administrator only
 router.put(
     "/:id",
     protect,
@@ -53,7 +57,6 @@ router.put(
     updateVideo
 );
 
-// Delete video - Administrator only
 router.delete(
     "/:id",
     protect,
