@@ -54,9 +54,45 @@ const videoViewLimiter = rateLimit({
     },
 });
 
+// Limit authenticated interaction mutations
+const interactionLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+
+    keyGenerator: (req) => req.user._id.toString(),
+
+    message: {
+        success: false,
+        message:
+            "Too many interaction requests. Please try again later.",
+    },
+});
+
+// Limit authenticated interaction reads
+const interactionReadLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+
+    keyGenerator: (req) => req.user._id.toString(),
+
+    message: {
+        success: false,
+        message:
+            "Too many requests. Please try again later.",
+    },
+});
+
 module.exports = {
-    loginLimiter,
-    signupLimiter,
-    passwordLimiter,
-    videoViewLimiter,
+  loginLimiter,
+  signupLimiter,
+  passwordLimiter,
+  videoViewLimiter,
+  interactionLimiter,
+  interactionReadLimiter,
 };

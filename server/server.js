@@ -5,10 +5,17 @@ const helmet = require("helmet");
 const mongoose = require("mongoose");
 
 const connectDB = require("./config/db");
+
 const authRoutes = require("./routes/authRoutes");
 const videoRoutes = require("./routes/videoRoutes");
+const userRoutes = require("./routes/userRoutes");
+
 const validateEnv = require("./config/validateEnv");
 const Video = require("./models/Video");
+const Like = require("./models/Like");
+const Favorite = require("./models/Favorite");
+const WatchLater = require("./models/WatchLater");
+const WatchHistory = require("./models/WatchHistory");
 
 // Load environment variables
 dotenv.config();
@@ -32,6 +39,9 @@ app.use("/api/auth", authRoutes);
 
 // Video management routes
 app.use("/api/videos", videoRoutes);
+
+// User management routes
+app.use("/api/users", userRoutes);
 
 // Test route
 app.get("/", (req, res) => {
@@ -67,19 +77,30 @@ const PORT = process.env.PORT || 5000;
 
 // Connect database and start server
 const startServer = async () => {
-    // Validate configuration
+    // Validate environment variables
     validateEnv();
 
-    // Connect database
+    // Connect to MongoDB Atlas
     await connectDB();
 
-    // Initialize unique email index
-    await mongoose.model("User").init();
-    await Video.init();
+    // Initialize models and indexes
+    await Promise.all([
+        mongoose.model("User").init(),
+        Video.init(),
+        Like.init(),
+        Favorite.init(),
+        WatchLater.init(),
+        WatchHistory.init(),
+    ]);
 
+    console.log(
+        "All database models initialized successfully!"
+    );
+
+    // Start the Express server
     app.listen(PORT, () => {
         console.log(
-            `Vidtube server running on port ${PORT}`
+            `VidTube server running on port ${PORT}`
         );
     });
 };

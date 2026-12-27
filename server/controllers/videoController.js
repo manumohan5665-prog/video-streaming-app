@@ -1,5 +1,9 @@
 const mongoose = require("mongoose");
 const Video = require("../models/Video");
+const Like = require("../models/Like");
+const Favorite = require("../models/Favorite");
+const WatchLater = require("../models/WatchLater");
+const WatchHistory = require("../models/WatchHistory");
 const escapeRegex = require("../utils/escapeRegex");
 
 const {
@@ -555,12 +559,11 @@ const updateVideo = async (req, res) => {
     }
 };
 
-// Delete video - Administrator only
+// Delete video and associated interaction records
 const deleteVideo = async (req, res) => {
     try {
         const { id } = req.params;
 
-        // Validate MongoDB ObjectId
         if (!mongoose.isObjectIdOrHexString(id)) {
             return res.status(400).json({
                 success: false,
@@ -568,25 +571,70 @@ const deleteVideo = async (req, res) => {
             });
         }
 
-        // Find and delete video
-        const video = await Video.findByIdAndDelete(id);
+        const result = await mongoose.connection.transaction(
+            async (session) => {
+                // Delete the video inside the transaction
+                const video = await Video.findByIdAndDelete(
+                    id,
+                    { session }
+                );
 
-        // Check whether video exists
-        if (!video) {
+                if (!video) {
+                    return null;
+                }
+
+                // Delete associated likes
+                const likes = await Like.deleteMany(
+                    { video: id },
+                    { session }
+                );
+
+                // Delete associated favorites
+                const favorites = await Favorite.deleteMany(
+                    { video: id },
+                    { session }
+                );
+
+                // Delete associated Watch Later records
+                const watchLater = await WatchLater.deleteMany(
+                    { video: id },
+                    { session }
+                );
+
+                // Delete associated history
+                const history = await WatchHistory.deleteMany(
+                    { video: id },
+                    { session }
+                );
+
+                return {
+                    video: {
+                        _id: video._id,
+                        title: video.title,
+                    },
+
+                    deletedInteractions: {
+                        likes: likes.deletedCount,
+                        favorites: favorites.deletedCount,
+                        watchLater: watchLater.deletedCount,
+                        history: history.deletedCount,
+                    },
+                };
+            }
+        );
+
+        if (!result) {
             return res.status(404).json({
                 success: false,
                 message: "Video not found",
             });
         }
 
-        // Return success response
         return res.status(200).json({
             success: true,
             message: "Video deleted successfully",
-            video: {
-                _id: video._id,
-                title: video.title,
-            },
+            video: result.video,
+            deletedInteractions: result.deletedInteractions,
         });
 
     } catch (error) {
