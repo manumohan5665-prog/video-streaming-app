@@ -3,7 +3,7 @@ const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 50;
 const MAX_PAGE = 10000;
 
-const getPagination = (page, limit) => {
+const getPagination = (page, limit, maxLimit = MAX_LIMIT) => {
     const parsePositiveInteger = (value, defaultValue) => {
         if (value === undefined) {
             return defaultValue;
@@ -39,9 +39,9 @@ const getPagination = (page, limit) => {
         };
     }
 
-    if (pageLimit === null || pageLimit > MAX_LIMIT) {
+    if (pageLimit === null || pageLimit > maxLimit) {
         return {
-            error: `Limit must be an integer between 1 and ${MAX_LIMIT}`,
+            error: `Limit must be an integer between 1 and ${maxLimit}`,
         };
     }
 

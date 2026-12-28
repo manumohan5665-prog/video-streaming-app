@@ -1,4 +1,4 @@
-const { rateLimit } = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 // Login rate limiter
 const loginLimiter = rateLimit({
@@ -71,7 +71,7 @@ const interactionLimiter = rateLimit({
     },
 });
 
-// Limit authenticated interaction reads
+// Share authenticated read quotas across routes and group guests by IP.
 const interactionReadLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 120,
@@ -79,7 +79,9 @@ const interactionReadLimiter = rateLimit({
     standardHeaders: "draft-7",
     legacyHeaders: false,
 
-    keyGenerator: (req) => req.user._id.toString(),
+    keyGenerator: (req) => req.user
+        ? req.user._id.toString()
+        : `guest:${ipKeyGenerator(req.ip)}`,
 
     message: {
         success: false,

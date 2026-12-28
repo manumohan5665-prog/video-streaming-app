@@ -9,6 +9,7 @@ const connectDB = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 const videoRoutes = require("./routes/videoRoutes");
 const userRoutes = require("./routes/userRoutes");
+const playlistRoutes = require("./routes/playlistRoutes");
 
 const validateEnv = require("./config/validateEnv");
 const Video = require("./models/Video");
@@ -16,6 +17,7 @@ const Like = require("./models/Like");
 const Favorite = require("./models/Favorite");
 const WatchLater = require("./models/WatchLater");
 const WatchHistory = require("./models/WatchHistory");
+const Playlist = require("./models/Playlist");
 
 // Load environment variables
 dotenv.config();
@@ -31,6 +33,9 @@ app.use(
         origin: "http://localhost:5173",
     })
 );
+
+// Playlist writes authenticate and set private headers before parsing JSON.
+app.use("/api/playlists", playlistRoutes);
 
 app.use(express.json());
 
@@ -91,6 +96,7 @@ const startServer = async () => {
         Favorite.init(),
         WatchLater.init(),
         WatchHistory.init(),
+        Playlist.init(),
     ]);
 
     console.log(

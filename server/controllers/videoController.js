@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Video = require("../models/Video");
+const Playlist = require("../models/Playlist");
 const Like = require("../models/Like");
 const Favorite = require("../models/Favorite");
 const WatchLater = require("../models/WatchLater");
@@ -396,6 +397,13 @@ const getVideoById = async (req, res) => {
     }
 };
 
+// Only playlists containing this video get a new version and updatedAt.
+const removePlaylistReferences = (videoId, session) => Playlist.updateMany(
+    { "videos.video": videoId },
+    { $pull: { videos: { video: videoId } }, $inc: { __v: 1 } },
+    { session }
+);
+
 // Update video - Administrator only
 const updateVideo = async (req, res) => {
     try {
@@ -502,14 +510,25 @@ const updateVideo = async (req, res) => {
         }
 
         // Find and update the video
-        const video = await Video.findByIdAndUpdate(
+        const applyUpdate = (session) => Video.findByIdAndUpdate(
             id,
             { $set: updates },
             {
                 returnDocument: "after",
                 runValidators: true,
+                session,
             }
         ).select("-__v");
+
+        const video = updates.isPublished === false
+            ? await mongoose.connection.transaction(async (session) => {
+                const updated = await applyUpdate(session);
+                if (updated) {
+                    await removePlaylistReferences(id, session);
+                }
+                return updated;
+            })
+            : await applyUpdate();
 
         // Check whether video exists
         if (!video) {
@@ -582,6 +601,8 @@ const deleteVideo = async (req, res) => {
                 if (!video) {
                     return null;
                 }
+
+                await removePlaylistReferences(id, session);
 
                 // Delete associated likes
                 const likes = await Like.deleteMany(
