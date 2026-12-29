@@ -98,6 +98,43 @@ test("real startup waits for all seven models and closes its loopback listener",
     assert.equal((await health.json()).success, false);
 });
 
+async function localApi(t) {
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => new Promise(done => server.close(done)));
+    await require("node:events").once(server, "listening");
+    return "http://127.0.0.1:" + server.address().port;
+}
+
+async function expectPrivateError(response, status, message) {
+    assert.equal(response.status, status);
+    assert.match(response.headers.get("content-type"), /^application\/json/);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await response.json(), { success: false, message });
+}
+
+test("unmatched API paths and methods return private JSON without echoing input", async t => {
+    const base = await localApi(t);
+    for (const [method, path] of [["GET", "/api/unknown?value=sample"], ["PATCH", "/api/auth/me"]]) {
+        await expectPrivateError(await fetch(base + path, { method }), 404, "API route not found");
+    }
+    const preflight = await fetch(base + "/api/auth/me", { method: "OPTIONS",
+        headers: { Origin: "http://localhost:5173", "Access-Control-Request-Method": "GET" } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), "http://localhost:5173");
+    assert.equal(preflight.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("invalid URL encoding returns private JSON before a controller runs", async t => {
+    const base = await localApi(t);
+    await expectPrivateError(await fetch(base + "/api/videos/%ZZ"), 400, "Invalid request");
+});
+
+test("unexpected errors never expose stack traces or internal messages", async t => {
+    const base = await localApi(t);
+    t.mock.method(app.response, "json", () => { throw new Error("synthetic internal details"); }, { times: 1 });
+    await expectPrivateError(await fetch(base + "/"), 500, "Internal server error");
+});
+
 test("connected commands reject missing opt-in and supplied database targets before setup", () => {
     for (const suite of ["startup", "auth"]) {
         for (const env of [{}, {

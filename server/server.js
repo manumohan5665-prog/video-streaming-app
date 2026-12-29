@@ -81,6 +81,22 @@ app.get("/api/health", async (req, res) => {
     }
 });
 
+// Keep unmatched API requests and errors outside controllers in the JSON contract.
+app.use("/api", (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    return res.status(404).json({ success: false, message: "API route not found" });
+});
+
+app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    res.set("Cache-Control", "private, no-store");
+    if (error instanceof URIError && error.status === 400) {
+        return res.status(400).json({ success: false, message: "Invalid request" });
+    }
+    console.error("Unhandled request error");
+    return res.status(500).json({ success: false, message: "Internal server error" });
+});
+
 // Connect database and start server
 const startServer = async (host) => {
     // Validate environment variables

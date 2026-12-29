@@ -41,7 +41,7 @@ key and handle stale saves. Test concurrent additions and video deletion races.
 ## Phase 8 — Backend finalization and API testing
 
 Phase 7 checkpoint `753d593` was pushed to GitHub and verified against
-`refs/heads/main`. Phase 8 is approved and in progress.
+`refs/heads/main`. Phase 8 is complete following isolated local verification.
 
 ### Initial API coverage review
 
@@ -61,6 +61,7 @@ offline playlist and safety tests passed. No connected tests ran in this review.
 - [x] 8.1A Email change security hardening
 - [x] 8.2 Video management API regression testing — verified on isolated local replica sets
 - [x] 8.3 User interactions and personal collections regression testing — verified on isolated local replica sets
+- [x] 8.4 Backend final verification and API readiness — verified on fresh isolated local replica sets
 
 The standalone Phase 6 script targets localhost port 5000 and writes interactions, so verify
 the target before executing it or adapt it to the isolated harness.
@@ -451,6 +452,63 @@ These single-node tests do not measure failover or production throughput.
 
 </details>
 
+### Step 8.4 offline verification
+
+Started from clean checkpoint `65e6de4`. Registered operations match the
+[API reference](server/docs/API.md) with 2 system, 5 auth, 16 video,
+6 personal collection and 8 playlist operations. The seven-model
+[readiness review](server/docs/READINESS.md) separates historical query
+plans from static findings. No database operations or index changes ran.
+
+Three new tests reproduced Express HTML fallbacks. Unknown API requests
+now return private JSON 404, invalid parameter encoding 400 and unexpected
+errors before response headers 500 without internal details. All 55 offline
+tests passed. Seven connected commands refused disabled isolation before
+setup. Inventory is 99 permanent tests including 44 connected.
+
+The [frontend plan](docs/FRONTEND_INTEGRATION.md) proposes transport and
+adapters, session management, public catalog and player, personal actions,
+playlists and browser acceptance in that order. Resolve hook order, storage
+updaters, numeric IDs and account isolation during integration. Deployment
+still needs origin and proxy configuration, quota and shutdown planning.
+
+### Step 8.4 isolated runtime verification — 2026-12-29
+
+Phase 8 passed all 99 permanent tests and all 44 connected repeats on
+fresh replica sets. No failures, skips or cancellations in either round.
+
+| Area | Offline | Integration | Concurrency | Connected repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Startup and health | 9 | 2 | 0 | 2 |
+| Authentication | 9 | 9 | 0 | 9 |
+| Playlists | 15 | 5 | 8 | 13 |
+| Videos | 10 | 7 | 0 | 7 |
+| Interactions | 12 | 7 | 6 | 13 |
+| Total | 55 | 30 | 14 | 44 |
+
+All seven models had their declared indexes. Each round passed ten
+intentional rollback checks with unchanged snapshots. The complete listener
+returned private JSON for an unknown route and unsupported method (404),
+invalid parameter encoding (400) and an injected error (500). Preflight
+returned 204 with the expected origin and nosniff header. Health returned
+200 afterwards. These probes left all seven collections unchanged.
+
+Phase 6 passed with the loopback URL redirected in memory. Five concurrent
+likes produced five records and a counter of five across five sessions and
+15 transaction reads. Both audits reported zero findings on separate clean
+fixtures and preserved all seven collection snapshots.
+
+An additional example check initially compared an unwatched status example
+against an already watched video. Running that check before recording history
+on a fresh fixture verified all 37 operations. No application or permanent
+test change was needed during the runtime pass.
+
+All 19 MongoDB processes logged exit 0. All 39 recorded ports could be
+rebound. The 19 new temporary directories were retained on E (4,019,092,588
+logical bytes), with a local inventory named `vt84-retained-directories.csv`.
+This verifies local backend readiness. Production rollout and browser
+integration remain separate work.
+
 ## Proposed Upcoming Phases
 
 - [ ] Phase 9: Frontend API and authentication integration
@@ -476,7 +534,7 @@ Upcoming phases are provisional and require owner approval.
 
 ## Current Checkpoint
 
-Step 8.3 is verified. Await owner approval before Step 8.4.
+Phase 8 is complete. Await owner approval before starting Phase 9.
 
 - Phase 7 is complete. Phase 8 began with the API coverage review above.
 - Step 7.2 passed twice against an isolated local MongoDB database. Both runs

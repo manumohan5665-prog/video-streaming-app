@@ -4,7 +4,7 @@ Run from `server/` with the installed dependencies and Node.js 24.
 
 | Command | Scope | Expected result |
 | --- | --- | --- |
-| `npm run test:startup` | Offline configuration, mocked connection and model failures, bind errors, startup order, refusal checks | 6 tests |
+| `npm run test:startup` | Offline configuration, mocked connection and model failures, bind errors, startup order, refusal checks, private JSON fallbacks and CORS preflight | 9 tests |
 | `npm run test:auth:offline` | Validation, bcrypt confirmation, conditional writes, email quota, JWT, roles and parser privacy | 9 tests |
 | `npm run test:startup:integration` | Real startup, collections, email index, root and health including a simulated ping failure | 2 connected tests |
 | `npm run test:auth:integration` | All five auth routes, concurrent signup and email changes, quotas, isolation and session revocation | 9 connected tests |
@@ -16,6 +16,12 @@ Run from `server/` with the installed dependencies and Node.js 24.
 | `npm run test:interactions:offline` | Routes, parser privacy, validation, indexes, aggregation, ownership, publication changes, transaction sessions and isolation guards | 12 tests without MongoDB |
 | `npm run test:interactions:integration` | All 14 interaction and collection routes, account restrictions, actual indexes, history and quotas | 7 connected tests |
 | `npm run test:interactions:concurrency` | Duplicate writes, conflicting mutations, history clearing, publication and status races and rollback | 6 connected tests |
+
+Step 8.4 retains 96 tests and adds three offline HTTP checks for 99 total
+(55 offline and 44 connected). The fallback tests cover unmatched API
+requests, malformed URL parameters and an injected response error. Expect
+one generic unhandled request log from the injection. See the [API](../docs/API.md)
+and [runtime acceptance plan](../docs/READINESS.md).
 
 The offline commands need no database or application credentials. Some open
 short-lived loopback HTTP listeners with database operations mocked or bypassed.
