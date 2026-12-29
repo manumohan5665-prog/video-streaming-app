@@ -25,13 +25,11 @@ const {
     interactionReadLimiter,
 } = require("../middleware/rateLimiter");
 
+const { privateResponse, emptyPayload } = require("../middleware/privateInteraction");
 const router = express.Router();
 
 // Protect all personal user responses from caching
-router.use((req, res, next) => {
-    res.set("Cache-Control", "private, no-store");
-    next();
-});
+router.use(privateResponse);
 
 // Personal liked videos
 router.get(
@@ -70,6 +68,7 @@ router.delete(
     "/me/history/:videoId",
     protect,
     interactionLimiter,
+    emptyPayload,
     removeWatchHistory
 );
 
@@ -78,6 +77,7 @@ router.delete(
     "/me/history",
     protect,
     interactionLimiter,
+    emptyPayload,
     clearWatchHistory
 );
 

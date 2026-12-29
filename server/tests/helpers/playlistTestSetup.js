@@ -37,7 +37,7 @@ async function freePort() {
     return port;
 }
 
-function localSuite() {
+function localSuite({ application = false, setup } = {}) {
     checkConfiguration(process.env);
     const context = {};
     let child, client, server, owned = false;
@@ -49,7 +49,7 @@ function localSuite() {
     after(async () => {
         try {
             server?.closeAllConnections();
-            server?.close();
+            if (server) await new Promise(done => server.close(done));
             await mongoose.disconnect();
             if (owned && child.exitCode === null && !child.signalCode) {
                 const admin = client.db("admin");
@@ -68,6 +68,11 @@ function localSuite() {
             process.off("SIGINT", interrupt);
             process.off("SIGTERM", interrupt);
             delete process.env.JWT_SECRET;
+            if (application) {
+                delete process.env.MONGO_URI;
+                delete process.env.PORT;
+                delete process.env.JWT_EXPIRE;
+            }
         }
     });
 
@@ -106,22 +111,35 @@ function localSuite() {
             await delay(250);
         }
         process.env.JWT_SECRET = randomBytes(64).toString("hex");
-        const app = express();
-        app.use("/api/playlists", require("../../routes/playlistRoutes"));
-        app.use(express.json());
-        app.use("/api/videos", require("../../routes/videoRoutes"));
-        await mongoose.connect(uri + database, {
-            replicaSet: replica, directConnection: true, serverSelectionTimeoutMS: 10000,
-        });
+        let app;
+        if (application) {
+            process.env.MONGO_URI = uri + database +
+                "?replicaSet=" + replica + "&directConnection=true&serverSelectionTimeoutMS=10000";
+            process.env.PORT = String(await freePort());
+            process.env.JWT_EXPIRE = "15m";
+            server = await require("../../server").startServer(host);
+        } else {
+            app = express();
+            app.use("/api/playlists", require("../../routes/playlistRoutes"));
+            app.use(express.json());
+            app.use("/api/videos", require("../../routes/videoRoutes"));
+            await mongoose.connect(uri + database, {
+                replicaSet: replica, directConnection: true, serverSelectionTimeoutMS: 10000,
+            });
+        }
         if (mongoose.connection.name !== database || mongoose.connection.port !== port ||
             mongoose.connection.host !== host) {
             throw new Error("Unexpected playlist test database target");
         }
-        await Promise.all(Object.values(mongoose.models).map(model => model.init()));
-        server = app.listen(0, host);
-        await once(server, "listening");
+        if (!application) {
+            await Promise.all(Object.values(mongoose.models).map(model => model.init()));
+            server = app.listen(0, host);
+            await once(server, "listening");
+        }
         console.log("Verified local target:", database, "MongoDB/HTTP ports:", port, server.address().port);
-        Object.assign(context, await require("./playlistFixtures")("http://" + host + ":" + server.address().port));
+        context.base = "http://" + host + ":" + server.address().port;
+        if (!application) Object.assign(context, await require("./playlistFixtures")(context.base));
+        if (setup) await setup(context);
     });
     return context;
 }

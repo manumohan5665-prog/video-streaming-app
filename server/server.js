@@ -19,8 +19,8 @@ const WatchLater = require("./models/WatchLater");
 const WatchHistory = require("./models/WatchHistory");
 const Playlist = require("./models/Playlist");
 
-// Load environment variables
-dotenv.config();
+// Importing startup for isolated tests must not load the application environment.
+if (require.main === module) dotenv.config();
 
 // Initialize Express
 const app = express();
@@ -37,12 +37,16 @@ app.use(
 // Playlist writes authenticate and set private headers before parsing JSON.
 app.use("/api/playlists", playlistRoutes);
 
+// Auth handles its own JSON errors and cache policy, including rejected requests.
+app.use("/api/auth", authRoutes);
 app.use(express.json());
 
-// Authentication routes
-app.use("/api/auth", authRoutes);
-
 // Video management routes
+app.use(["/api/videos", "/api/users"], (error, req, res, next) => {
+    if (![400, 413, 415].includes(error.status)) return next(error);
+    res.set("Cache-Control", "private, no-store");
+    return res.status(error.status).json({ success: false, message: "Invalid request body" });
+});
 app.use("/api/videos", videoRoutes);
 
 // User management routes
@@ -77,15 +81,11 @@ app.get("/api/health", async (req, res) => {
     }
 });
 
-// Server port
-const PORT = process.env.PORT || 5000;
-
 // Connect database and start server
-const startServer = async () => {
+const startServer = async (host) => {
     // Validate environment variables
     validateEnv();
 
-    // Connect to MongoDB Atlas
     await connectDB();
 
     // Initialize models and indexes
@@ -103,15 +103,24 @@ const startServer = async () => {
         "All database models initialized successfully!"
     );
 
-    // Start the Express server
-    app.listen(PORT, () => {
-        console.log(
-            `VidTube server running on port ${PORT}`
-        );
+    // Resolve only after binding succeeds. Propagate bind errors to startup.
+    return new Promise((resolve, reject) => {
+        const server = app.listen(Number(process.env.PORT || 5000), host);
+        server.once("error", reject);
+        server.once("listening", () => {
+            server.off("error", reject);
+            console.log(`VidTube server running on port ${server.address().port}`);
+            resolve(server);
+        });
     });
 };
 
-startServer().catch((error) => {
-    console.error("Server startup failed:", error.message);
-    process.exit(1);
-});
+if (require.main === module) {
+    startServer().catch(async () => {
+        console.error("Server startup failed. Check configuration, database and port.");
+        process.exitCode = 1;
+        await mongoose.disconnect().catch(() => console.error("Database shutdown failed"));
+    });
+}
+
+module.exports = { app, startServer };

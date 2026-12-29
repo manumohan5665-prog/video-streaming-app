@@ -49,7 +49,7 @@ Respect the existing project architecture.
 - Phase 6 baseline commit: a309704
 - Phase 7 — Playlist Management completed with local verification.
 - The Phase 7 checkpoint includes server/models/Playlist.js.
-- Phase 8 is proposed and awaits owner approval.
+- Current phase: Phase 8 — Backend finalization and API testing.
 - Preserve and review the existing Playlist model.
 - Frontend and backend integration is pending.
 

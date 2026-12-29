@@ -16,10 +16,19 @@ const {
     getVideoSort,
 } = require("../utils/videoSortOptions");
 const { getPagination } = require("../utils/pagination");
+const { publishedOnly, publicVideoFields } = require("../utils/publicVideo");
+
+const stringFields = ["title", "description", "category", "creator", "duration", "thumbnail", "videoUrl"];
+const booleanFields = ["featured", "trending", "isPublished"];
+const writableFields = new Set([...stringFields, ...booleanFields, "uploaded"]);
+const hasUnknownFields = body => Object.keys(body).some(key => !writableFields.has(key));
 
 // Create a new video
 const createVideo = async (req, res) => {
     try {
+        if (hasUnknownFields(req.body ?? {})) {
+            return res.status(400).json({ success: false, message: "Unsupported video field" });
+        }
         const {
             title,
             description,
@@ -60,14 +69,14 @@ const createVideo = async (req, res) => {
         }
 
         // Validate optional boolean fields
-        const booleanFields = {
+        const flags = {
             featured,
             trending,
             isPublished,
         };
 
         for (const [field, value] of Object.entries(
-            booleanFields
+            flags
         )) {
             if (
                 value !== undefined &&
@@ -162,7 +171,7 @@ const getAllVideos = async (req, res) => {
         } = req.query;
 
         const query = {
-            isPublished: true,
+            ...publishedOnly,
         };
 
         // =========================
@@ -303,7 +312,7 @@ const getAllVideos = async (req, res) => {
             Video.countDocuments(query),
 
             Video.find(query)
-                .select("-__v -addedBy")
+                .select(publicVideoFields)
                 .sort(sortBy)
                 .skip(skip)
                 .limit(pageLimit)
@@ -365,9 +374,9 @@ const getVideoById = async (req, res) => {
         // Find published video
         const video = await Video.findOne({
             _id: id,
-            isPublished: true,
+            ...publishedOnly,
         })
-            .select("-__v -addedBy")
+            .select(publicVideoFields)
             .lean();
 
         // Check whether video exists
@@ -431,23 +440,9 @@ const updateVideo = async (req, res) => {
             });
         }
 
-        // Allowed string fields
-        const stringFields = [
-            "title",
-            "description",
-            "category",
-            "creator",
-            "duration",
-            "thumbnail",
-            "videoUrl",
-        ];
-
-        // Allowed boolean fields
-        const booleanFields = [
-            "featured",
-            "trending",
-            "isPublished",
-        ];
+        if (hasUnknownFields(body)) {
+            return res.status(400).json({ success: false, message: "Unsupported video field" });
+        }
 
         // Store validated updates
         const updates = {};
@@ -518,7 +513,7 @@ const updateVideo = async (req, res) => {
                 runValidators: true,
                 session,
             }
-        ).select("-__v");
+        ).select(publicVideoFields + " addedBy");
 
         const video = updates.isPublished === false
             ? await mongoose.connection.transaction(async (session) => {
@@ -688,7 +683,7 @@ const incrementVideoView = async (req, res) => {
         const video = await Video.findOneAndUpdate(
             {
                 _id: id,
-                isPublished: true,
+                ...publishedOnly,
             },
             {
                 $inc: { views: 1 },
@@ -733,7 +728,7 @@ const getTrendingVideos = async (req, res) => {
 
         // Only published trending videos
         const query = {
-            isPublished: true,
+            ...publishedOnly,
             trending: true,
         };
 
@@ -758,7 +753,7 @@ const getTrendingVideos = async (req, res) => {
             Video.countDocuments(query),
 
             Video.find(query)
-                .select("-__v -addedBy")
+                .select(publicVideoFields)
                 .sort(getVideoSort("popular"))
                 .skip(skip)
                 .limit(pageLimit)
@@ -808,7 +803,7 @@ const getFeaturedVideos = async (req, res) => {
 
         // Only published featured videos
         const query = {
-            isPublished: true,
+            ...publishedOnly,
             featured: true,
         };
 
@@ -833,7 +828,7 @@ const getFeaturedVideos = async (req, res) => {
             Video.countDocuments(query),
 
             Video.find(query)
-                .select("-__v -addedBy")
+                .select(publicVideoFields)
                 .sort(getVideoSort("latest"))
                 .skip(skip)
                 .limit(pageLimit)

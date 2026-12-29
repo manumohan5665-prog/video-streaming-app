@@ -1,4 +1,18 @@
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
+const { changesEmail } = require("../utils/emailChange");
+
+const emailChangeLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    skip: req => !changesEmail(req.user, req.body),
+    keyGenerator: req => req.user._id.toString(),
+    message: {
+        success: false,
+        message: "Too many email change attempts. Try again later.",
+    },
+});
 
 // Login rate limiter
 const loginLimiter = rateLimit({
@@ -91,6 +105,7 @@ const interactionReadLimiter = rateLimit({
 });
 
 module.exports = {
+  emailChangeLimiter,
   loginLimiter,
   signupLimiter,
   passwordLimiter,

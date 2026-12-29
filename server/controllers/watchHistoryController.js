@@ -1,5 +1,7 @@
+const { publishedJoin, joinedVideoFields } = require("../utils/publicVideo");
 const mongoose = require("mongoose");
 const WatchHistory = require("../models/WatchHistory");
+const { withPublishedVideo } = require("../utils/videoTransaction");
 const Video = require("../models/Video");
 
 const {
@@ -20,19 +22,6 @@ const recordWatchHistory = async (req, res) => {
             });
         }
 
-        // Verify published video exists
-        const video = await Video.exists({
-            _id: id,
-            isPublished: true,
-        });
-
-        if (!video) {
-            return res.status(404).json({
-                success: false,
-                message: "Video not found",
-            });
-        }
-
         const filter = {
             user: userId,
             video: id,
@@ -47,33 +36,22 @@ const recordWatchHistory = async (req, res) => {
             },
         };
 
+        const record = upsert => withPublishedVideo(id, session =>
+            WatchHistory.findOneAndUpdate(filter, update, {
+                session, upsert, returnDocument: "after", setDefaultsOnInsert: false,
+            })
+        );
         let history;
-
         try {
-            history = await WatchHistory.findOneAndUpdate(
-                filter,
-                update,
-                {
-                    upsert: true,
-                    returnDocument: "after",
-                    setDefaultsOnInsert: false,
-                }
-            );
+            history = await record(true);
         } catch (error) {
-            // Retry concurrent duplicate insertions
-            if (error.code !== 11000) {
-                throw error;
-            }
-
-            history = await WatchHistory.findOneAndUpdate(
-                filter,
-                update,
-                {
-                    returnDocument: "after",
-                }
-            );
+            if (error.code !== 11000) throw error;
+            history = await record(false);
         }
 
+        if (history === undefined) {
+            return res.status(404).json({ success: false, message: "Video not found" });
+        }
         if (!history) {
             return res.status(409).json({
                 success: false,
@@ -158,9 +136,7 @@ const getMyWatchHistory = async (req, res) => {
 
             // Exclude unpublished videos
             {
-                $match: {
-                    "video.isPublished": true,
-                },
+                $match: publishedJoin,
             },
 
             // Count and paginate results
@@ -181,14 +157,7 @@ const getMyWatchHistory = async (req, res) => {
                                 _id: 0,
                                 watchCount: 1,
                                 lastWatchedAt: 1,
-                                video: 1,
-                            },
-                        },
-
-                        {
-                            $project: {
-                                "video.__v": 0,
-                                "video.addedBy": 0,
+                                ...joinedVideoFields,
                             },
                         },
                     ],

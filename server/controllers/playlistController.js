@@ -1,8 +1,10 @@
 const mongoose = require("mongoose");
+const { UnavailableVideoError, lockPublishedVideo } = require("../utils/videoTransaction");
 const Playlist = require("../models/Playlist");
 const Video = require("../models/Video");
 const User = require("../models/User");
 const { getPagination } = require("../utils/pagination");
+const { publishedOnly, publicVideoFields } = require("../utils/publicVideo");
 
 const allowedFields = new Set(["name", "description", "visibility"]);
 
@@ -11,15 +13,6 @@ const ownedBy = (user) => ({
     user,
     $expr: { $eq: [{ $type: "$user" }, "objectId"] },
 });
-const publishedOnly = {
-    isPublished: true,
-    $expr: { $eq: ["$isPublished", true] },
-};
-
-// Match the public video API without exposing future internal fields.
-const publicVideoFields =
-    "_id legacyId title description category creator duration thumbnail videoUrl " +
-    "views likes uploaded featured trending isPublished createdAt updatedAt";
 
 const validatePlaylistFields = (body, partial = false) => {
     const invalid = (error) => ({ error });
@@ -543,33 +536,7 @@ const videoMutation = (operation) => async (req, res) => {
     }
 };
 
-class UnavailableVideoError extends Error {}
 class PlaylistConflictError extends Error {}
-
-// A snapshot read alone cannot conflict with a concurrent video deletion.
-// Make a real write, then undo it in the same transaction. The video stays
-// locked through commit, with no lasting field, timestamp or counter change.
-const lockPublishedVideo = async (videoId, session) => {
-    const _id = new mongoose.Types.ObjectId(videoId);
-    const guard = new mongoose.Types.ObjectId();
-    const locked = await Video.collection.updateOne(
-        { _id, ...publishedOnly, _playlistGuard: { $exists: false } },
-        { $set: { _playlistGuard: guard } },
-        { session }
-    );
-    if (!locked.matchedCount) {
-        throw new UnavailableVideoError();
-    }
-
-    const restored = await Video.collection.updateOne(
-        { _id, _playlistGuard: guard },
-        { $unset: { _playlistGuard: "" } },
-        { session }
-    );
-    if (!restored.modifiedCount) {
-        throw new Error("Playlist guard cleanup failed");
-    }
-};
 
 // Recover space from legacy unavailable entries only when the list is full.
 // The following append owns the single version and timestamp change.

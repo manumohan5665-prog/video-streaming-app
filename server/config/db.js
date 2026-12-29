@@ -1,15 +1,12 @@
 const mongoose = require("mongoose");
 
-// Connect to MongoDB Atlas
+// Do not forward driver messages containing connection details to callers.
 const connectDB = async () => {
     try {
-        const conn = await mongoose.connect(process.env.MONGO_URI);
-
-        console.log("MongoDB Atlas Connected Successfully!");
-        console.log(`Database: ${conn.connection.name}`);
-    } catch (error) {
-        console.error("MongoDB Connection Failed:", error.message);
-        process.exit(1);
+        await mongoose.connect(process.env.MONGO_URI);
+        console.log("MongoDB connected");
+    } catch {
+        throw new Error("Database connection failed");
     }
 };
 

@@ -38,9 +38,421 @@ existence and publication. Atomically check ownership, available capacity and
 video ID absence when adding a video. Coordinate query writes with the version
 key and handle stale saves. Test concurrent additions and video deletion races.
 
+## Phase 8 — Backend finalization and API testing
+
+Phase 7 checkpoint `753d593` was pushed to GitHub and verified against
+`refs/heads/main`. Phase 8 is approved and in progress.
+
+### Initial API coverage review
+
+Offline inspection counted 37 distinct method and route combinations across
+the four Express routers and two direct server routes. The original 15
+offline playlist and safety tests passed. No connected tests ran in this review.
+
+| Area | Routes | Existing evidence and remaining work |
+| --- | ---: | --- |
+| Startup and health | 2 | Step 8.1 verified both routes, including simulated ping failure and recovery. |
+| Authentication | 5 | Step 8.1 verified all five routes, profile changes and password-driven session invalidation. |
+| Videos | 16 | Existing tests cover selected interactions and admin lifecycle changes. Extend coverage to creation, discovery, filtering, views and negative cases. |
+| Personal collections | 6 | Add isolated tests for owner separation, pagination, history removal and clearing. |
+| Playlists | 8 | Keep the verified Phase 7 suites as regression checks. |
+
+- [x] 8.1 Backend startup and authentication regression testing
+- [x] 8.1A Email change security hardening
+- [x] 8.2 Video management API regression testing — verified on isolated local replica sets
+- [x] 8.3 User interactions and personal collections regression testing — verified on isolated local replica sets
+
+The standalone Phase 6 script targets localhost port 5000 and writes interactions, so verify
+the target before executing it or adapt it to the isolated harness.
+
+### Step 8.1 implementation and offline verification
+
+- High potential impact. Database and startup errors could print raw driver or
+  initialization messages. Startup now reports generic failures, handles bind
+  errors and disconnects on CLI startup failure. No actual credential leak was
+  observed. Importing server.js no longer reads dotenv or starts the server.
+- Medium. Authentication responses lacked explicit cache protection. The auth
+  router sets private, no-store before JSON parsing and returns generic parser
+  errors. JWT HS256, token versions, activity checks, bcrypt cost 12 and the
+  existing quotas remain in place.
+- Medium functional gap. Profile changes previously ignored email. Authenticated
+  users can now update their normalized email, name or HTTPS avatar. Duplicate
+  email returns 409. Unknown fields, including mixed role or password requests,
+  now return 400. Signup continues to assign the ordinary user role.
+- Offline results were 6/6 startup, 6/6 authentication and 15/15 playlist tests.
+  Both connected commands refused disabled configuration before setup. Syntax
+  passed for 45 backend JavaScript files. See server/tests/README.md.
+
+### Step 8.1 authorized runtime verification
+
+On 2026-12-28 the complete run passed 48/48 with zero failures, skips or
+cancellations. Startup passed 6 offline and 2 connected groups. Authentication
+passed 6 offline and 6 connected groups. Playlists passed 15 offline, 5 API
+and 8 concurrency groups. Additional connected runs passed 21/21. No application
+fixes were required during verification. Extended assertions check declared
+indexes, email races and login identity, malformed JSON, unsupported text input
+and all seven collection snapshots. Both malformed and text/plain signup
+requests returned private HTTP 400 responses without writes.
+
+All seven models initialized with their declared indexes, including unique
+email. Health returned 200, then 503 on a simulated ping failure, then 200.
+Password rotation incremented the session version and revoked two tokens.
+Quota checks, guard cleanup and injected rollback checks passed. Phase 6 ran
+with the loopback URL redirected in memory. Both audits reported zero issues
+on separate clean fixtures and left snapshots unchanged. Nine local replica
+sets exited cleanly. All 18 connected-test ports were released. Temporary data
+was retained on E and no production target was used.
+
+**Historical Step 8.1 email policy before 8.1A (medium).** Concurrent
+claims for the same normalized email returned one 200 and one 409. The losing
+account was unchanged, including its name. New email login worked and the old
+email failed. A valid bearer session alone can change the login address and
+remains valid afterward. Someone holding a stolen session could redirect the
+login identity. Recommend current-password confirmation or recent
+reauthentication, verification of the new address, notification to the previous
+address and a decision on revoking other sessions. No policy change was made.
+An independent rerun of the completed Step 8.1 suites passed all 48 tests
+and all 21 connected repeats, including the expanded email and index checks
+on both runs. Phase 6 passed in 245 ms. Playlist and interaction audits took
+873 ms and 923 ms with zero findings and unchanged snapshots. All nine fresh
+replica sets exited with code 0 and all 18 connected ports were released.
+No application or test changes were needed for that rerun.
+
+### Step 8.1A email change security hardening
+
+The approved change supersedes the session continuity behavior above.
+Authenticated PUT /api/auth/profile compares trimmed, lowercase addresses.
+A different address requires currentPassword verified with bcrypt. Name,
+avatar and unchanged address edits keep their sessions. A successful change
+returns 200 with requiresLogin set to true. The conditional write changes
+email and increments tokenVersion together, revoking prior JWTs on their next
+use. Password saves also check the authenticated version to prevent stale writes.
+
+Invalid input or confirmation returns 400, unauthorized or revoked sessions
+401, deactivated accounts 403 and duplicate or conflicting writes 409.
+A dedicated per-account quota returns 429 after five attempts in 15 minutes.
+See [testing documentation](server/tests/README.md) for the complete contract.
+New mailbox ownership verification and notification of the previous address
+remain future enhancements. No email service is connected.
+
+Offline verification passed 9 authentication, 6 startup and 15 playlist tests.
+All 46 backend JavaScript files passed syntax checks. No connected suite ran.
+### Step 8.1A isolated runtime verification — 2026-12-29
+
+All 54 permanent tests and all 24 connected repeats passed without failures,
+skips or cancellations. No implementation or assertion changes were needed.
+The unique email race and same-account race each returned one 200 and one 409.
+The successful change preserved the password hash, incremented tokenVersion
+once, revoked both old sessions and moved login to the normalized new address.
+Unchanged addresses preserved sessions. Five attempts per account were allowed
+in 900 seconds, followed by 429. Ordinary edits remained available.
+
+An additional temporary harness paused seven writes at the MongoDB driver.
+Email and password changes in both orders rejected the stale write. Email
+revocation blocked a paused profile write. An independent name edit survived
+an email-only update, while a stale combined update conflicted. Deactivation
+and another email change each blocked the earlier request. Rejected writes
+preserved snapshots. No monitored plaintext passwords, JWTs or signing secret
+were detected in the inspected records or captured logs.
+
+Phase 6 concurrency and both clean audits passed. All seven collection snapshots
+matched across each audit. Playlist rollback and guard checks passed twice.
+Ten fresh E-drive replica sets exited cleanly and all 20 connected ports were
+released. Mailbox ownership and previous-address notifications remain future
+work.
+
+### Step 8.2 video management — offline verification, 2026-12-29
+
+Added 10 offline and seven isolated integration tests for the five public
+and three administrator operations. The eight interaction operations remain
+separate, with interaction records included in lifecycle verification.
+Public reads and views now require scalar publication. Reads use explicit
+fields. Mixed writes with unknown or protected keys return 400. Admin
+responses and video JSON parser failures use private cache controls.
+
+All 40 offline tests passed after corrections. All five connected commands
+refused disabled isolation before setup. Syntax checks passed for 50 backend
+JavaScript files. The permanent inventory is 71 tests. None of the 31
+connected tests ran in this pass. Await separate approval for isolated HTTP,
+database, quota, concurrency, cleanup, rollback and regression verification
+before checking off 8.2.
+
+### Step 8.2 isolated runtime verification — 2026-12-29
+
+All 71 permanent tests passed, then all 31 connected tests passed again on
+fresh replica sets. No skips. The final run included five intentional HTTP
+500 rollback checks per connected round. Seven-collection snapshots matched.
+Phase 6 interaction concurrency and both clean read-only audits passed twice.
+
+The first video run exposed a fixture setup race. Seeding now waits for
+verified startup. A synchronized deletion reproduced orphaned favorites,
+Watch Later and history writes. These writes now share the playlist video
+guard inside a transaction. A redundant favorite insert introduced during
+the fix was removed. Tests require 201 on first creation and 200 on repeats.
+All four delayed interaction requests returned 404 with zero orphans.
+View request 31 returned 429 without changing counters. No guard remained.
+
+On 110 synthetic videos, all seven list queries used indexes and blocking
+sorts. Category examined 37 keys and documents. The other six examined 109
+each to return 12. Reassess sort coverage and literal search at realistic
+scale before changing indexes. No production performance claim is implied.
+
+All 26 isolated database processes exited cleanly. All 52 connected ports
+were released. The temporary E-drive directories were retained.
+
+<details>
+<summary>Individual Step 8.2 results by test name</summary>
+
+| Permanent test | Final run | Connected repeat |
+| --- | --- | --- |
+| configuration accepts valid settings and rejects missing or invalid values | Pass | Offline |
+| failed database connection never listens or returns driver details | Pass | Offline |
+| model initialization failure stops startup before binding | Pass | Offline |
+| an occupied loopback port rejects startup | Pass | Offline |
+| real startup waits for all seven models and closes its loopback listener | Pass | Offline |
+| connected commands reject missing opt-in and supplied database targets before setup | Pass | Offline |
+| signup, login and password validation reject bad inputs before persistence | Pass | Offline |
+| partial profile updates and unchanged addresses need no password or version bump | Pass | Offline |
+| email changes verify bcrypt before one conditional update and never store confirmation | Pass | Offline |
+| email quota is per account, skips ordinary edits and refuses the sixth attempt | Pass | Offline |
+| a password save cannot overwrite a concurrent session revocation | Pass | Offline |
+| duplicate and unexpected database errors have safe responses | Pass | Offline |
+| signed session lifetime, algorithm, account state and version checks | Pass | Offline |
+| admin role middleware denies unauthenticated and ordinary accounts | Pass | Offline |
+| auth parser and middleware errors are private and omit request contents | Pass | Offline |
+| addition propagates one session and ends it on success and write conflict | Pass | Offline |
+| playlist schema, pagination and private defaults | Pass | Offline |
+| route precedence, shared quotas, optional and required authentication | Pass | Offline |
+| discovery discards a stale page and recomputes totals and first visible thumbnail | Pass | Offline |
+| detail denies lost eligibility, retries version changes and preserves owner access | Pass | Offline |
+| repeated discovery changes stop after two attempts without returning data | Pass | Offline |
+| authenticated requests reject inactive and stale accounts | Pass | Offline |
+| full playlists reclaim only unavailable slots in the append session | Pass | Offline |
+| add retries use one session per attempt, one response and reversible guard writes | Pass | Offline |
+| admin deletion and unpublish propagate cleanup failure out of the transaction | Pass | Offline |
+| admin lifecycle casts targeted cleanup with a version and timestamp in-session | Pass | Offline |
+| audit classifies raw legacy values with bounded read-only queries | Pass | Offline |
+| only explicit isolated mode with no application secrets or database targets passes | Pass | Offline |
+| ownership requires the live child PID, exact data directory and loopback binding | Pass | Offline |
+| both connected entry points refuse missing configuration before setup | Pass | Offline |
+| static feeds precede IDs, views are limited and admin writes require an admin | Pass | Offline |
+| creation requires all metadata and initializes server-owned fields | Pass | Offline |
+| mixed admin payloads cannot silently apply edits alongside protected or unknown fields | Pass | Offline |
+| schema and controller validation reject invalid metadata before driver writes | Pass | Offline |
+| all public reads explicitly select safe fields and require a scalar publication flag | Pass | Offline |
+| search is literal, category normalized and stable sort and pagination reach the driver | Pass | Offline |
+| invalid queries and IDs fail without database access | Pass | Offline |
+| view update increments one published counter without touching timestamps | Pass | Offline |
+| admin responses and JSON parser failures are private and structured | Pass | Offline |
+| connected video suite refuses unconfigured and externally supplied targets | Pass | Offline |
+| startup initializes all collections and the unique email index before serving | Pass | Pass |
+| health follows database ping availability and recovers | Pass | Pass |
+| registration normalizes fields, ignores privilege claims and stores a bcrypt hash | Pass | Pass |
+| simultaneous registrations with the same normalized address create one account | Pass | Pass |
+| login returns signed identity, rejects inactive and incorrect credentials and throttles failures | Pass | Pass |
+| current profile is private, read-only and specific to the authenticated account | Pass | Pass |
+| confirmed email change revokes both sessions and preserves other profile fields | Pass | Pass |
+| email confirmation failures preserve all records and cannot throttle ordinary edits | Pass | Pass |
+| two accounts competing for a normalized email preserve the entire losing account | Pass | Pass |
+| two verified writes from the same session change identity exactly once | Pass | Pass |
+| password rotation revokes both distinct sessions and preserves rejected requests | Pass | Pass |
+| owner CRUD, video ordering, timestamps, version and personal pagination | Pass | Pass |
+| private resources, optional authentication and role boundaries | Pass | Pass |
+| validation and parser errors preserve every collection | Pass | Pass |
+| public projections, owner eligibility, visible counts and stable tie ordering | Pass | Pass |
+| shared read and write limits isolate guests and distinct users | Pass | Pass |
+| duplicate adds, final slot and duplicate removals are atomic | Pass | Pass |
+| legacy recovery preserves ordered slots and rejects malformed arrays | Pass | Pass |
+| stale PATCH loses to a committed PATCH or deletion | Pass | Pass |
+| bounded popular video contention preserves exact video BSON and playlist versions | Pass | Pass |
+| discovery and detail revalidate before video loading | Pass | Pass |
+| discovery and detail revalidate after video loading | Pass | Pass |
+| admin lifecycle removes matching references and defeats an in-flight addition | Pass | Pass |
+| injected post-write failures roll back all seven collections | Pass | Pass |
+| catalog, literal search, filters, deterministic feeds and pagination stay public and read-only | Pass | Pass |
+| public detail hides unpublished, malformed and missing rows even for administrators | Pass | Pass |
+| every admin operation enforces authentication, role and private error responses | Pass | Pass |
+| invalid and mixed admin writes preserve the seven collection snapshots | Pass | Pass |
+| draft creation, publication and concurrent disjoint admin edits preserve server fields | Pass | Pass |
+| unpublish removes playlist slots only, deletion removes all interaction types atomically | Pass | Pass |
+| published views increment atomically and enforce the actual 30 per minute quota | Pass | Pass |
+
+</details>
+
+### Step 8.3 offline implementation — 2026-12-29
+
+Added 11 offline, seven integration and five concurrency tests covering the
+eight video interaction routes and six personal collection routes. Retained
+the standalone Phase 6 script and the 71 existing permanent tests. The new
+inventory is 94 permanent tests, including 51 offline and 43 connected.
+
+All 51 offline tests passed after correcting two session mocks. Both new
+connected commands refused disabled isolation before setup. No connected
+tests ran in this step. Collection queries now project explicit public video
+fields and require scalar publication, consistent with status and likes.
+Interaction errors receive private cache headers. Unsupported mutation
+fields and malformed personal collection JSON return structured errors.
+
+Await separate approval to verify the real indexes, owner isolation, session
+revocation, quotas, counters, history, concurrent mutations, lifecycle cleanup
+and rollback on fresh isolated replica sets. Preserve separate clean fixtures
+for the read-only audits.
+
+#### Step 8.3 follow-up review
+
+An offline regression reproduced a 200 when publication changed during the
+status lookup. The controller now checks publication again after reading the
+four relationships. A connected test schedules both deletion and unpublishing
+after the initial read. Integration assertions also cover response counters,
+membership flags, repeated removal and cleanup of unavailable references.
+
+All 52 offline tests passed (6 startup, 9 auth, 15 playlist, 10 video and
+12 interaction). Both new npm commands refused disabled isolation before setup.
+The 96 permanent tests include 44 connected tests awaiting a full rerun,
+including seven interaction integration and six interaction concurrency tests.
+Step 8.3 remains unchecked pending separate runtime approval and verification.
+
+### Step 8.3 isolated runtime verification — 2026-12-29
+
+The first run passed 94/96. Two interaction integration tests found empty
+pages where three published videos and one visible history entry were expected.
+This was a shared collection query defect with high functional impact.
+MongoDB 9.0.4 explain output showed the optimizer moved the comparison into
+`$lookup` while keeping the outer `$video.isPublished` path inside `$expr`.
+The foreign document has `isPublished` at its root. Using `$ifNull` with
+false kept the comparison after the join and still excluded arrays, nulls,
+missing flags and drafts. The one-row reproduction returned one eligible row
+after the correction. The focused rerun passed 7/7.
+
+The final run passed 96/96 and the fresh connected repeat passed 44/44.
+No skips or cancellations. Each round included ten expected HTTP 500 rollback
+cases across playlists, videos and interactions with matching snapshots.
+All four unique user-video indexes were present. Five concurrent users
+produced five likes and a counter of five with 15 transaction reads across
+five sessions. Phase 6 passed using an in-memory loopback URL substitution.
+Both clean audits reported zero findings and preserved all seven snapshots.
+
+Deletion and unpublishing after the initial read or just before the last
+publication check returned private 404 responses without personal data.
+Fresh rejected reads skipped all four relationship queries. A separate probe
+committed each change after the final database read and observed an in-flight
+200 followed by a fresh 404. Response delivery retains this timing window.
+Tests also covered republishing, concurrent metadata edits and independent
+view and history counts. A second loopback IP could record a view after
+the first IP reached 429. Production limits remained enabled.
+
+All temporary services stopped. All 60 distinct recorded ports could be
+rebound. Of 30 retained directories, 29 logged exit 0. Output truncation
+interrupted one optional explain probe before shutdown was logged. Its
+process was absent and ports released. A fresh complete probe passed.
+These single-node tests do not measure failover or production throughput.
+
+<details>
+<summary>Individual Step 8.3 results for all 96 permanent tests</summary>
+
+| Test | Initial | Final | Connected repeat |
+| --- | --- | --- | --- |
+| registration normalizes fields, ignores privilege claims and stores a bcrypt hash | Pass | Pass | Pass |
+| simultaneous registrations with the same normalized address create one account | Pass | Pass | Pass |
+| login returns signed identity, rejects inactive and incorrect credentials and throttles failures | Pass | Pass | Pass |
+| current profile is private, read-only and specific to the authenticated account | Pass | Pass | Pass |
+| confirmed email change revokes both sessions and preserves other profile fields | Pass | Pass | Pass |
+| email confirmation failures preserve all records and cannot throttle ordinary edits | Pass | Pass | Pass |
+| two accounts competing for a normalized email preserve the entire losing account | Pass | Pass | Pass |
+| two verified writes from the same session change identity exactly once | Pass | Pass | Pass |
+| password rotation revokes both distinct sessions and preserves rejected requests | Pass | Pass | Pass |
+| signup, login and password validation reject bad inputs before persistence | Pass | Pass | Offline |
+| partial profile updates and unchanged addresses need no password or version bump | Pass | Pass | Offline |
+| email changes verify bcrypt before one conditional update and never store confirmation | Pass | Pass | Offline |
+| email quota is per account, skips ordinary edits and refuses the sixth attempt | Pass | Pass | Offline |
+| a password save cannot overwrite a concurrent session revocation | Pass | Pass | Offline |
+| duplicate and unexpected database errors have safe responses | Pass | Pass | Offline |
+| signed session lifetime, algorithm, account state and version checks | Pass | Pass | Offline |
+| admin role middleware denies unauthenticated and ordinary accounts | Pass | Pass | Offline |
+| auth parser and middleware errors are private and omit request contents | Pass | Pass | Offline |
+| duplicate adds and removals preserve unique relationships and independent counters | Pass | Pass | Pass |
+| overlapping add and removal preserve serial outcomes and unrelated users | Pass | Pass | Pass |
+| clear overlapping history recording yields one fresh watch and preserves other accounts | Pass | Pass | Pass |
+| unpublish defeats delayed writes and retains existing relationships until deletion | Pass | Pass | Pass |
+| status rejects deletion and unpublishing after the first publication read | Pass | Pass | Pass |
+| post-write faults and an inconsistent zero counter roll back all seven collections | Pass | Pass | Pass |
+| all 14 operations reject missing, invalid, expired, stale, inactive and missing accounts | Pass | Pass | Pass |
+| real password and email changes invalidate interaction reads and writes | Pass | Pass | Pass |
+| unique indexes, status transitions, duplicate writes and owner-only removals | Pass | Pass | Pass |
+| collections filter before counting, paginate tied dates and expose only public video fields | Fail | Pass | Pass |
+| clear history removes only the caller's records including unavailable videos | Fail | Pass | Pass |
+| invalid IDs, duplicate parameters and unsupported payloads cannot modify records | Pass | Pass | Pass |
+| read and mutation quotas are shared across routes and isolated by account | Pass | Pass | Pass |
+| 14 routes authenticate before the correct shared quota and reject mutation fields | Pass | Pass | Offline |
+| real HTTP authentication and JSON parser errors are private and structured | Pass | Pass | Offline |
+| bodyless mutations accept an empty object and reject supplied fields | Pass | Pass | Offline |
+| all interaction models declare unique pairs, owner ordering and video cleanup indexes | Pass | Pass | Offline |
+| invalid video IDs and pagination fail before any query | Pass | Pass | Offline |
+| collection pipelines scope owners, sort ties and filter scalar publication before paging | Pass | Pass | Offline |
+| status returns only the signed-in user's flags and watch metadata | Pass | Pass | Offline |
+| status withholds personal data if publication changes during relationship reads | Pass | Pass | Offline |
+| individual removal and clear history never use a supplied account ID | Pass | Pass | Offline |
+| like and unlike share the counter session and enforce the decrement floor | Pass | Pass | Offline |
+| history increments only personal watches with monotonic time and reversible guard | Pass | Pass | Offline |
+| both connected commands reject missing opt-in and supplied database targets before setup | Pass | Pass | Offline |
+| duplicate adds, final slot and duplicate removals are atomic | Pass | Pass | Pass |
+| legacy recovery preserves ordered slots and rejects malformed arrays | Pass | Pass | Pass |
+| stale PATCH loses to a committed PATCH or deletion | Pass | Pass | Pass |
+| bounded popular video contention preserves exact video BSON and playlist versions | Pass | Pass | Pass |
+| discovery and detail revalidate before video loading | Pass | Pass | Pass |
+| discovery and detail revalidate after video loading | Pass | Pass | Pass |
+| admin lifecycle removes matching references and defeats an in-flight addition | Pass | Pass | Pass |
+| injected post-write failures roll back all seven collections | Pass | Pass | Pass |
+| owner CRUD, video ordering, timestamps, version and personal pagination | Pass | Pass | Pass |
+| private resources, optional authentication and role boundaries | Pass | Pass | Pass |
+| validation and parser errors preserve every collection | Pass | Pass | Pass |
+| public projections, owner eligibility, visible counts and stable tie ordering | Pass | Pass | Pass |
+| shared read and write limits isolate guests and distinct users | Pass | Pass | Pass |
+| addition propagates one session and ends it on success and write conflict | Pass | Pass | Offline |
+| playlist schema, pagination and private defaults | Pass | Pass | Offline |
+| route precedence, shared quotas, optional and required authentication | Pass | Pass | Offline |
+| discovery discards a stale page and recomputes totals and first visible thumbnail | Pass | Pass | Offline |
+| detail denies lost eligibility, retries version changes and preserves owner access | Pass | Pass | Offline |
+| repeated discovery changes stop after two attempts without returning data | Pass | Pass | Offline |
+| authenticated requests reject inactive and stale accounts | Pass | Pass | Offline |
+| full playlists reclaim only unavailable slots in the append session | Pass | Pass | Offline |
+| add retries use one session per attempt, one response and reversible guard writes | Pass | Pass | Offline |
+| admin deletion and unpublish propagate cleanup failure out of the transaction | Pass | Pass | Offline |
+| admin lifecycle casts targeted cleanup with a version and timestamp in-session | Pass | Pass | Offline |
+| audit classifies raw legacy values with bounded read-only queries | Pass | Pass | Offline |
+| only explicit isolated mode with no application secrets or database targets passes | Pass | Pass | Offline |
+| ownership requires the live child PID, exact data directory and loopback binding | Pass | Pass | Offline |
+| both connected entry points refuse missing configuration before setup | Pass | Pass | Offline |
+| startup initializes all collections and the unique email index before serving | Pass | Pass | Pass |
+| health follows database ping availability and recovers | Pass | Pass | Pass |
+| configuration accepts valid settings and rejects missing or invalid values | Pass | Pass | Offline |
+| failed database connection never listens or returns driver details | Pass | Pass | Offline |
+| model initialization failure stops startup before binding | Pass | Pass | Offline |
+| an occupied loopback port rejects startup | Pass | Pass | Offline |
+| real startup waits for all seven models and closes its loopback listener | Pass | Pass | Offline |
+| connected commands reject missing opt-in and supplied database targets before setup | Pass | Pass | Offline |
+| catalog, literal search, filters, deterministic feeds and pagination stay public and read-only | Pass | Pass | Pass |
+| public detail hides unpublished, malformed and missing rows even for administrators | Pass | Pass | Pass |
+| every admin operation enforces authentication, role and private error responses | Pass | Pass | Pass |
+| invalid and mixed admin writes preserve the seven collection snapshots | Pass | Pass | Pass |
+| draft creation, publication and concurrent disjoint admin edits preserve server fields | Pass | Pass | Pass |
+| unpublish removes playlist slots only, deletion removes all interaction types atomically | Pass | Pass | Pass |
+| published views increment atomically and enforce the actual 30 per minute quota | Pass | Pass | Pass |
+| static feeds precede IDs, views are limited and admin writes require an admin | Pass | Pass | Offline |
+| creation requires all metadata and initializes server-owned fields | Pass | Pass | Offline |
+| mixed admin payloads cannot silently apply edits alongside protected or unknown fields | Pass | Pass | Offline |
+| schema and controller validation reject invalid metadata before driver writes | Pass | Pass | Offline |
+| all public reads explicitly select safe fields and require a scalar publication flag | Pass | Pass | Offline |
+| search is literal, category normalized and stable sort and pagination reach the driver | Pass | Pass | Offline |
+| invalid queries and IDs fail without database access | Pass | Pass | Offline |
+| view update increments one published counter without touching timestamps | Pass | Pass | Offline |
+| admin responses and JSON parser failures are private and structured | Pass | Pass | Offline |
+| connected video suite refuses unconfigured and externally supplied targets | Pass | Pass | Offline |
+
+</details>
+
 ## Proposed Upcoming Phases
 
-- [ ] Phase 8: Backend finalization and API testing
 - [ ] Phase 9: Frontend API and authentication integration
 - [ ] Phase 10: Frontend feature integration
 - [ ] Phase 11: Admin dashboard
@@ -64,7 +476,9 @@ Upcoming phases are provisional and require owner approval.
 
 ## Current Checkpoint
 
-- Phase 7 is complete. Phase 8 awaits owner approval.
+Step 8.3 is verified. Await owner approval before Step 8.4.
+
+- Phase 7 is complete. Phase 8 began with the API coverage review above.
 - Step 7.2 passed twice against an isolated local MongoDB database. Both runs
   initialized all seven models, returned HTTP 200 from /api/health and confirmed
   all three Playlist indexes. Atlas was not tested.

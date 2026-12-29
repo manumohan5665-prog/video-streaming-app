@@ -1,5 +1,7 @@
+const { publishedJoin, joinedVideoFields } = require("../utils/publicVideo");
 const mongoose = require("mongoose");
 const Favorite = require("../models/Favorite");
+const { withPublishedVideo } = require("../utils/videoTransaction");
 const Video = require("../models/Video");
 
 const {
@@ -21,38 +23,27 @@ const addToFavorites = async (req, res) => {
             });
         }
 
-        // Check whether published video exists
-        const video = await Video.exists({
-            _id: id,
-            isPublished: true,
+        const created = await withPublishedVideo(id, async session => {
+            const filter = { user: userId, video: id };
+            if (await Favorite.exists(filter).session(session)) return false;
+            await Favorite.create([filter], { session });
+            return true;
         });
 
-        if (!video) {
+        if (created === undefined) {
             return res.status(404).json({
                 success: false,
                 message: "Video not found",
             });
         }
 
-        // Check existing favorite
-        const existingFavorite = await Favorite.findOne({
-            user: userId,
-            video: id,
-        });
-
-        if (existingFavorite) {
+        if (!created) {
             return res.status(200).json({
                 success: true,
                 message: "Video already in favorites",
                 isFavorite: true,
             });
         }
-
-        // Create favorite record
-        await Favorite.create({
-            user: userId,
-            video: id,
-        });
 
         return res.status(201).json({
             success: true,
@@ -187,9 +178,7 @@ const getMyFavorites = async (req, res) => {
 
             // Only include published videos
             {
-                $match: {
-                    "video.isPublished": true,
-                },
+                $match: publishedJoin,
             },
 
             // Count and paginate results
@@ -209,14 +198,7 @@ const getMyFavorites = async (req, res) => {
                             $project: {
                                 _id: 0,
                                 favoritedAt: "$createdAt",
-                                video: 1,
-                            },
-                        },
-
-                        {
-                            $project: {
-                                "video.__v": 0,
-                                "video.addedBy": 0,
+                                ...joinedVideoFields,
                             },
                         },
                     ],

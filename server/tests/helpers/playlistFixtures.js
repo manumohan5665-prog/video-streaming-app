@@ -56,7 +56,11 @@ module.exports = async function fixtures(base) {
             method, headers, redirect: "error", signal: AbortSignal.timeout(15000),
             body: typeof body === "string" ? body : JSON.stringify(body),
         });
-        if (path.startsWith("playlists")) {
+        const adminVideoWrite = (method === "POST" && path === "videos") ||
+            (["PUT", "DELETE"].includes(method) && /^videos\/[^/]+$/.test(path));
+        const interaction = path.startsWith("users/me/") ||
+            /^videos\/[^/]+\/(like|favorite|history|watch-later|interactions)(\?|$)/.test(path);
+        if (path.startsWith("playlists") || adminVideoWrite || interaction) {
             assert.equal(response.headers.get("cache-control"), "private, no-store");
         }
         const data = await response.json();

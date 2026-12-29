@@ -1,5 +1,6 @@
 const User = require("../models/User");
 const generateToken = require("../utils/generateToken");
+const { normalizeEmail, changesEmail } = require("../utils/emailChange");
 
 // Register a new user
 const signup = async (req, res) => {
@@ -212,20 +213,46 @@ const getMe = (req, res) => {
 };
 
 
+const accountConflict = res => res.status(409).json({
+    success: false,
+    message: "Account changed during update. Sign in again and retry.",
+});
+
 // Update authenticated user profile
 const updateProfile = async (req, res) => {
     try {
-        const { name, avatar } = req.body || {};
+        const body = req.body || {};
+        const { name, avatar, email, currentPassword } = body;
 
         // Check whether fields were provided
-        if (name === undefined && avatar === undefined) {
+        if (!["name", "avatar", "email"].some(key => Object.hasOwn(body, key)) ||
+            Object.keys(body).some(key => !["name", "avatar", "email", "currentPassword"].includes(key)) ||
+            (currentPassword !== undefined && email === undefined)) {
             return res.status(400).json({
                 success: false,
-                message: "Provide name or avatar to update",
+                message: "Only name, email and avatar may be updated. Confirm email changes with currentPassword.",
             });
         }
 
-        const user = req.user;
+        const account = req.user;
+        const changing = changesEmail(account, body);
+        const updates = {};
+        const filter = {
+            _id: account._id,
+            isActive: true,
+            tokenVersion: account.tokenVersion,
+            email: account.email,
+        };
+
+        if (email !== undefined) {
+            if (typeof email !== "string" || !email.trim()) {
+                return res.status(400).json({ success: false, message: "Invalid email" });
+            }
+            if (changing) {
+                updates.email = normalizeEmail(email);
+                await User.validate({ email: updates.email }, ["email"]);
+            }
+        }
 
         // Validate and update name
         if (name !== undefined) {
@@ -240,7 +267,8 @@ const updateProfile = async (req, res) => {
                 });
             }
 
-            user.name = name.trim();
+            filter.name = account.name;
+            updates.name = name.trim();
         }
 
         // Validate and update avatar
@@ -272,15 +300,35 @@ const updateProfile = async (req, res) => {
                 }
             }
 
-            user.avatar = avatarUrl;
+            filter.avatar = account.avatar;
+            updates.avatar = avatarUrl;
         }
 
-        // Save updated profile
-        await user.save();
+        const update = { $set: updates };
+        if (changing) {
+            if (typeof currentPassword !== "string" || !currentPassword.trim() ||
+                Buffer.byteLength(currentPassword, "utf8") > 72) {
+                return res.status(400).json({ success: false, message: "Valid current password required" });
+            }
+            const credentials = await User.findOne(filter).select("+password");
+            if (!credentials) return accountConflict(res);
+            if (!await credentials.comparePassword(currentPassword)) {
+                return res.status(400).json({ success: false, message: "Current password is incorrect" });
+            }
+            update.$inc = { tokenVersion: 1 };
+        }
+
+        // Check the authenticated snapshot again after bcrypt. A losing write
+        // cannot change any profile fields or increment the session version.
+        const user = Object.keys(updates).length
+            ? await User.findOneAndUpdate(filter, update, { runValidators: true, returnDocument: "after" })
+            : account;
+        if (!user) return accountConflict(res);
 
         return res.status(200).json({
             success: true,
-            message: "Profile updated successfully",
+            message: changing ? "Email updated. Sign in again." : "Profile updated successfully",
+            ...(changing && { requiresLogin: true }),
             user: {
                 id: user._id,
                 name: user.name,
@@ -292,6 +340,9 @@ const updateProfile = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({ success: false, message: "Email already registered" });
+        }
         if (error.name === "ValidationError") {
             return res.status(400).json({
                 success: false,
@@ -368,6 +419,8 @@ const changePassword = async (req, res) => {
             });
         }
 
+        if (user.tokenVersion !== req.user.tokenVersion) return accountConflict(res);
+
         // Verify current password
         const isMatch = await user.comparePassword(
             currentPassword
@@ -398,7 +451,9 @@ const changePassword = async (req, res) => {
         // Invalidate previously issued tokens
         user.$inc("tokenVersion", 1);
 
-        // Save password and token version
+        // Preserve the bcrypt save hook and condition the write on the session
+        // still being current after password verification and hashing.
+        user.$where = { tokenVersion: req.user.tokenVersion, isActive: true };
         await user.save();
 
         return res.status(200).json({
@@ -407,6 +462,7 @@ const changePassword = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.name === "DocumentNotFoundError") return accountConflict(res);
         console.error("Change Password Error:", error.name);
 
         return res.status(500).json({

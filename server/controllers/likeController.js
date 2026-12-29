@@ -1,3 +1,4 @@
+const { publishedOnly, publishedJoin, joinedVideoFields } = require("../utils/publicVideo");
 const mongoose = require("mongoose");
 const Like = require("../models/Like");
 const Video = require("../models/Video");
@@ -29,7 +30,7 @@ const likeVideo = async (req, res) => {
                 // Find published video
                 const video = await Video.findOne({
                     _id: id,
-                    isPublished: true,
+                    ...publishedOnly,
                 }).session(session);
 
                 if (!video) {
@@ -80,7 +81,7 @@ const likeVideo = async (req, res) => {
                     await Video.findOneAndUpdate(
                         {
                             _id: id,
-                            isPublished: true,
+                            ...publishedOnly,
                         },
                         {
                             $inc: { likes: 1 },
@@ -152,7 +153,7 @@ const unlikeVideo = async (req, res) => {
                 // Find published video
                 const video = await Video.findOne({
                     _id: id,
-                    isPublished: true,
+                    ...publishedOnly,
                 }).session(session);
 
                 if (!video) {
@@ -198,7 +199,7 @@ const unlikeVideo = async (req, res) => {
                     await Video.findOneAndUpdate(
                         {
                             _id: id,
-                            isPublished: true,
+                            ...publishedOnly,
                             likes: { $gt: 0 },
                         },
                         {
@@ -298,9 +299,7 @@ const getMyLikedVideos = async (req, res) => {
 
             // Only include published videos
             {
-                $match: {
-                    "video.isPublished": true,
-                },
+                $match: publishedJoin,
             },
 
             // Count and paginate matching records
@@ -320,14 +319,7 @@ const getMyLikedVideos = async (req, res) => {
                             $project: {
                                 _id: 0,
                                 likedAt: "$createdAt",
-                                video: 1,
-                            },
-                        },
-
-                        {
-                            $project: {
-                                "video.__v": 0,
-                                "video.addedBy": 0,
+                                ...joinedVideoFields,
                             },
                         },
                     ],

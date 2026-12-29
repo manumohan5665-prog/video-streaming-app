@@ -1,3 +1,4 @@
+const { publishedOnly } = require("../utils/publicVideo");
 const mongoose = require("mongoose");
 
 const Video = require("../models/Video");
@@ -21,12 +22,12 @@ const getVideoInteractions = async (req, res) => {
     }
 
     // Verify published video exists
-    const video = await Video.exists({
+    const isAvailable = () => Video.exists({
       _id: id,
-      isPublished: true,
+      ...publishedOnly,
     });
 
-    if (!video) {
+    if (!await isAvailable()) {
       return res.status(404).json({
         success: false,
         message: "Video not found",
@@ -56,6 +57,14 @@ const getVideoInteractions = async (req, res) => {
         .select("watchCount lastWatchedAt -_id")
         .lean(),
     ]);
+
+    // Deletion or unpublishing may have committed during the parallel reads.
+    if (!await isAvailable()) {
+      return res.status(404).json({
+        success: false,
+        message: "Video not found",
+      });
+    }
 
     // Prevent caching of personal interaction data
     res.set("Cache-Control", "private, no-store");

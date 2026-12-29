@@ -44,6 +44,7 @@ const {
     interactionReadLimiter,
 } = require("../middleware/rateLimiter");
 
+const { privateResponse, emptyPayload } = require("../middleware/privateInteraction");
 const router = express.Router();
 
 // =========================
@@ -65,15 +66,19 @@ router.post(
 
 router.post(
     "/:id/like",
+    privateResponse,
     protect,
     interactionLimiter,
+    emptyPayload,
     likeVideo
 );
 
 router.delete(
     "/:id/like",
+    privateResponse,
     protect,
     interactionLimiter,
+    emptyPayload,
     unlikeVideo
 );
 
@@ -81,15 +86,19 @@ router.delete(
 
 router.post(
     "/:id/favorite",
+    privateResponse,
     protect,
     interactionLimiter,
+    emptyPayload,
     addToFavorites
 );
 
 router.delete(
     "/:id/favorite",
+    privateResponse,
     protect,
     interactionLimiter,
+    emptyPayload,
     removeFromFavorites
 );
 
@@ -97,15 +106,19 @@ router.delete(
 
 router.post(
     "/:id/watch-later",
+    privateResponse,
     protect,
     interactionLimiter,
+    emptyPayload,
     addToWatchLater
 );
 
 router.delete(
     "/:id/watch-later",
+    privateResponse,
     protect,
     interactionLimiter,
+    emptyPayload,
     removeFromWatchLater
 );
 
@@ -113,8 +126,10 @@ router.delete(
 
 router.post(
     "/:id/history",
+    privateResponse,
     protect,
     interactionLimiter,
+    emptyPayload,
     recordWatchHistory
 );
 
@@ -122,6 +137,7 @@ router.post(
 
 router.get(
     "/:id/interactions",
+    privateResponse,
     protect,
     interactionReadLimiter,
     getVideoInteractions
@@ -131,24 +147,30 @@ router.get(
 // ADMIN ROUTES
 // =========================
 
-router.post(
-    "/",
+const adminWrite = [
+    (req, res, next) => {
+        res.set("Cache-Control", "private, no-store");
+        next();
+    },
     protect,
     authorizeRoles("admin"),
+];
+
+router.post(
+    "/",
+    adminWrite,
     createVideo
 );
 
 router.put(
     "/:id",
-    protect,
-    authorizeRoles("admin"),
+    adminWrite,
     updateVideo
 );
 
 router.delete(
     "/:id",
-    protect,
-    authorizeRoles("admin"),
+    adminWrite,
     deleteVideo
 );
 

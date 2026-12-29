@@ -1,5 +1,7 @@
+const { publishedJoin, joinedVideoFields } = require("../utils/publicVideo");
 const mongoose = require("mongoose");
 const WatchLater = require("../models/WatchLater");
+const { withPublishedVideo } = require("../utils/videoTransaction");
 const Video = require("../models/Video");
 
 const {
@@ -20,38 +22,27 @@ const addToWatchLater = async (req, res) => {
             });
         }
 
-        // Check whether published video exists
-        const video = await Video.exists({
-            _id: id,
-            isPublished: true,
+        const created = await withPublishedVideo(id, async session => {
+            const filter = { user: userId, video: id };
+            if (await WatchLater.exists(filter).session(session)) return false;
+            await WatchLater.create([filter], { session });
+            return true;
         });
 
-        if (!video) {
+        if (created === undefined) {
             return res.status(404).json({
                 success: false,
                 message: "Video not found",
             });
         }
 
-        // Check existing Watch Later record
-        const existingRecord = await WatchLater.findOne({
-            user: userId,
-            video: id,
-        });
-
-        if (existingRecord) {
+        if (!created) {
             return res.status(200).json({
                 success: true,
                 message: "Video already in Watch Later",
                 isWatchLater: true,
             });
         }
-
-        // Create Watch Later record
-        await WatchLater.create({
-            user: userId,
-            video: id,
-        });
 
         return res.status(201).json({
             success: true,
@@ -185,9 +176,7 @@ const getMyWatchLater = async (req, res) => {
 
             // Only include published videos
             {
-                $match: {
-                    "video.isPublished": true,
-                },
+                $match: publishedJoin,
             },
 
             // Count and paginate eligible records
@@ -207,14 +196,7 @@ const getMyWatchLater = async (req, res) => {
                             $project: {
                                 _id: 0,
                                 savedAt: "$createdAt",
-                                video: 1,
-                            },
-                        },
-
-                        {
-                            $project: {
-                                "video.__v": 0,
-                                "video.addedBy": 0,
+                                ...joinedVideoFields,
                             },
                         },
                     ],
