@@ -509,9 +509,80 @@ logical bytes), with a local inventory named `vt84-retained-directories.csv`.
 This verifies local backend readiness. Production rollout and browser
 integration remain separate work.
 
+## Phase 9 — Frontend API and authentication integration (complete)
+
+Preserve VidTube navigation, styling, responsive layouts and local guest data.
+See the [integration review](docs/FRONTEND_INTEGRATION.md) for the feature map,
+session options and baseline defects. Each subsequent step needs owner approval.
+
+- [x] 9.1 Review architecture and record the baseline at `5273e53` on 2026-12-29.
+  Build passed. Lint failed with two errors and 11 warnings. Local browser checks
+  reproduced a player crash and invalid storage writes. See 9.1A for repairs.
+- [x] 9.1A Stabilize the player and browser collections. A keyed player keeps
+  hook order consistent. Committed arrays now persist after functional updates.
+  Four storage tests passed. Isolated Chrome verified navigation, history,
+  favourites and responsive layouts. Build passed and lint reported zero errors
+  and two warnings. Live media playback remains unverified.
+- [x] 9.2 Configure the public API base and endpoint builders. On 2026-12-30,
+  15 configuration and four storage tests passed. Vite resolved the development
+  base and rejected missing production settings on use. Build passed and lint
+  retained two warnings. CORS review was offline. Live preflight and connectivity
+  still require approval. See [setup instructions](docs/FRONTEND_INTEGRATION.md#step-92-api-configuration).
+- [x] 9.3 Implement the [Fetch client](docs/FRONTEND_INTEGRATION.md#step-93-fetch-client)
+  with guarded credentials, session notifications, errors and cancellation.
+  On 2026-12-30 all 39 mocked client tests, 15 configuration tests and four
+  storage tests passed. Build passed with no production API address. Lint
+  retained two warnings. Live connectivity and browser CORS remain unverified.
+- [x] 9.4 Mount AuthProvider with memory-only sessions, guarded current-user
+  refresh and local logout. On 2026-12-30 all 82 frontend tests passed,
+  including 24 session tests. Isolated Chrome exercised the mounted provider
+  with synthetic sessions and mocked Fetch. Build passed without an API URL.
+  Lint retained two warnings. Live authentication remains unverified.
+- [x] 9.5 Signup UI and API integration. Implementation and mocked verification
+  passed on 2026-12-30. All 100 frontend tests passed, including 18 signup
+  tests. Browser checks covered five widths, failures, duplicate submission,
+  guest preservation and production without configuration. Lint retained two
+  warnings and build passed. Success offers continued browsing until login exists.
+  Isolated Chrome → Express → MongoDB registration passed on 2026-12-30,
+  including preflight, persisted account checks, duplicate handling and real
+  throttling. All 55 backend offline and nine separate authentication integration
+  tests passed. Both replica sets exited cleanly.
+  See [signup details](docs/FRONTEND_INTEGRATION.md#step-95-signup).
+- [x] 9.6 Login UI and in-memory account establishment. On 2026-12-30 isolated
+  Chrome verified live signup, login, authenticated current-user reads,
+  revocation, guest reload and rate limits with Express and MongoDB. All 111
+  frontend, 55 backend offline and nine authentication integration tests passed.
+  See [live login results](docs/FRONTEND_INTEGRATION.md#isolated-live-login).
+- [x] 9.7 Memory-only sessions and local logout verified on 2026-12-30.
+  Desktop and touch logout, account switching, delayed responses, expiry,
+  revocation and deactivation passed in isolated Chrome with Express and MongoDB.
+  All 119 frontend, 55 backend offline and nine authentication integration
+  tests passed. See [session lifecycle results](docs/FRONTEND_INTEGRATION.md#isolated-live-session-lifecycle).
+- [x] 9.8 Gate personal routes after session resolution and verify guest browsing.
+  Implemented the read-only profile, guest-only forms and safe login return.
+  Mocked and isolated live Chrome checks passed with 132 frontend and 55
+  offline backend tests. See the [route matrix and results](docs/FRONTEND_INTEGRATION.md#step-98-protected-routes-and-guest-browsing).
+- [x] 9.9 Connect current profile display and updates.
+  Profile refresh, name and avatar editing passed mocked and isolated live
+  checks. All 141 frontend and 55 offline backend tests passed.
+- [x] 9.10 Connect password and email changes with mandatory reauthentication.
+  Mocked and isolated live checks passed for fresh login, revoked sessions,
+  competing password changes and both quotas. All 165 frontend and 55
+  backend offline tests passed.
+- [x] 9.11 Test responsive authentication flows, account switches and failures.
+  Isolated Chrome and loopback replica-set checks passed. Fixed mobile
+  sidebar focus and navbar accessibility. All 169 frontend, 55 backend
+  offline, two startup and nine auth integration tests passed.
+  See [Step 9.11 results](docs/FRONTEND_INTEGRATION.md#step-911-responsive-authentication-regression).
+- [x] 9.12 Final verification and approved Git checkpoint. All 169 frontend
+  and 99 backend tests passed. Phase 6 concurrency and both consistency
+  audits passed. See [final results and limitations](docs/FRONTEND_INTEGRATION.md#step-912-final-verification).
+
+Approve connected testing separately. Phase 10 connects the catalog, then
+interactions and history, then playlists.
+
 ## Proposed Upcoming Phases
 
-- [ ] Phase 9: Frontend API and authentication integration
 - [ ] Phase 10: Frontend feature integration
 - [ ] Phase 11: Admin dashboard
 - [ ] Phase 12: Security, performance and final testing
@@ -534,7 +605,7 @@ Upcoming phases are provisional and require owner approval.
 
 ## Current Checkpoint
 
-Phase 8 is complete. Await owner approval before starting Phase 9.
+Phase 9 is complete. Await owner approval for Phase 10.
 
 - Phase 7 is complete. Phase 8 began with the API coverage review above.
 - Step 7.2 passed twice against an isolated local MongoDB database. Both runs

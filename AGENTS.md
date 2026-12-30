@@ -50,9 +50,12 @@ Respect the existing project architecture.
 - Phase 7 — Playlist Management completed with local verification.
 - The Phase 7 checkpoint includes server/models/Playlist.js.
 - Phase 8 — Backend finalization and API testing completed with isolated local verification.
-- Phase 9 awaits owner approval.
+- Phase 9 completed frontend API configuration, authentication and account integration.
+- Read docs/FRONTEND_INTEGRATION.md for verification results and deployment limitations.
+- Preserve memory-only authentication, the existing UI and local guest collections.
+- Run node --test tests/*.test.js from the repository root for frontend regression.
+- Await approval for Phase 10 before connecting catalog, interactions and playlists.
 - Preserve and review the existing Playlist model.
-- Frontend and backend integration is pending.
 
 ## 4. Development Workflow
 

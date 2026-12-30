@@ -24,25 +24,48 @@ import {
 function Video() {
     const { id } = useParams();
 
+    const video = videos.find((item) => item.id === Number(id));
+
+    if (!video) {
+        return (
+            <main className="page-content">
+
+                <div className="empty-state">
+
+                    <div className="empty-icon">
+                        <Clapperboard size={18} strokeWidth={2} />
+                    </div>
+
+                    <h2>
+                        Video not found
+                    </h2>
+
+                    <p>
+                        The video you're looking for doesn't exist.
+                    </p>
+
+                    <Link
+                        to="/explore"
+                        className="back-button"
+                    >
+                        Back to Explore
+                    </Link>
+
+                </div>
+
+            </main>
+        );
+    }
+
+    return <VideoPlayer key={video.id} video={video} />;
+}
+
+function VideoPlayer({ video }) {
     const [searchParams] = useSearchParams();
 
     const navigate = useNavigate();
 
     const playlistId = searchParams.get("playlist");
-
-    const video = videos.find(
-        (video) => video.id === Number(id)
-    );
-
-    useEffect(() => {
-        if (video) {
-            addToRecentlyWatched(video.id);
-        }
-    }, [video]);
-
-    useEffect(() => {
-        window.scrollTo(0, 0);
-    }, [video]);
 
     const {
         toggleFavourite,
@@ -56,6 +79,14 @@ function Video() {
         isLiked,
         addToRecentlyWatched,
     } = useVideos();
+
+    useEffect(() => {
+        addToRecentlyWatched(video.id);
+    }, [video.id, addToRecentlyWatched]);
+
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [video.id]);
 
     const currentPlaylist = playlists.find(
         (playlist) => String(playlist.id) === playlistId
@@ -110,37 +141,6 @@ function Video() {
 
     const [playerLoading, setPlayerLoading] = useState(true);
     const [playerError, setPlayerError] = useState(false);
-
-    if (!video) {
-        return (
-            <main className="page-content">
-
-                <div className="empty-state">
-
-                    <div className="empty-icon">
-                        <Clapperboard size={18} strokeWidth={2} />
-                    </div>
-
-                    <h2>
-                        Video not found
-                    </h2>
-
-                    <p>
-                        The video you're looking for doesn't exist.
-                    </p>
-
-                    <Link
-                        to="/explore"
-                        className="back-button"
-                    >
-                        Back to Explore
-                    </Link>
-
-                </div>
-
-            </main>
-        );
-    }
 
     const recommendedVideos = useMemo(
         () => videos.filter(item => item.id !== video.id),

@@ -1,10 +1,16 @@
-import { lazy, Suspense, useState } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { BrowserRouter, Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "./hooks/useAuth";
+import { reauthenticationTarget } from "./utils/authRoutes";
 
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
+import ProtectedRoute from "./components/ProtectedRoute";
 
 const Home = lazy(() => import("./pages/Home"));
+const Signup = lazy(() => import("./pages/Signup"));
+const Login = lazy(() => import("./pages/Login"));
+const Profile = lazy(() => import("./pages/Profile"));
 const Explore = lazy(() => import("./pages/Explore"));
 const Trending = lazy(() => import("./pages/Trending"));
 const Category = lazy(() => import("./pages/Category"));
@@ -15,20 +21,35 @@ const Playlists = lazy(() => import("./pages/Playlists"));
 const PlaylistDetails = lazy(() => import("./pages/PlaylistDetails"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
+const PageLoader = () => (
+  <div className="page-loader">
+    <div className="page-loader-spinner" />
+  </div>
+);
+
+function AccountBoundary({ children }) {
+  const { changed } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const redirected = useRef(false);
+  const redirect = reauthenticationTarget(changed, pathname);
+  useEffect(() => {
+    if (redirect && !redirected.current) navigate(redirect, { replace: true });
+    redirected.current = !!redirect;
+  }, [redirect, navigate]);
+  return redirect ? null : children;
+}
+
 function App() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const PageLoader = () => (
-    <div className="page-loader">
-      <div className="page-loader-spinner" />
-    </div>
-  );
 
   return (
     <BrowserRouter>
 
       <Navbar
-        onMenuClick={() => setSidebarOpen(!sidebarOpen)}
+        sidebarOpen={sidebarOpen}
+        onMenuClick={() => setSidebarOpen(open => !open)}
       />
 
       <Sidebar
@@ -37,7 +58,15 @@ function App() {
       />
 
       <Suspense fallback={<PageLoader />}>
+        <AccountBoundary>
         <Routes>
+          <Route element={<ProtectedRoute guestOnly />}>
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/login" element={<Login />} />
+          </Route>
+          <Route element={<ProtectedRoute fallback={<PageLoader />} />}>
+            <Route path="/profile" element={<Profile />} />
+          </Route>
 
           <Route
             path="/"
@@ -89,6 +118,7 @@ function App() {
           />
 
         </Routes>
+        </AccountBoundary>
       </Suspense>
 
 

@@ -1,39 +1,17 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getStorage, setStorage } from "../utils/storage";
 
-function useLocalStorage(key, initialValue) {
+export default function useLocalStorage(key, initialValue) {
+    const [value, setValue] = useState(() => getStorage(key, initialValue));
+    const previous = useRef(value);
 
-    const [value, setValue] = useState(() => {
-
-        const storedValue =
-            localStorage.getItem(key);
-
-        if (storedValue) {
-            try {
-                return JSON.parse(storedValue);
-            } catch {
-                return initialValue;
-            }
+    // Only write committed changes, never mount-time fallbacks or updater functions.
+    useEffect(() => {
+        if (previous.current !== value) {
+            setStorage(key, value);
+            previous.current = value;
         }
+    }, [key, value]);
 
-        return initialValue;
-
-    });
-
-
-    const updateValue = (newValue) => {
-
-        setValue(newValue);
-
-        localStorage.setItem(
-            key,
-            JSON.stringify(newValue)
-        );
-
-    };
-
-
-    return [value, updateValue];
-
+    return [value, setValue];
 }
-
-export default useLocalStorage;

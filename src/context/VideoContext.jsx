@@ -2,8 +2,7 @@ import {
     createContext,
     useCallback,
     useContext,
-    useMemo,
-    useState,
+    useRef,
 } from "react";
 import useLocalStorage from "../hooks/useLocalStorage";
 
@@ -28,7 +27,7 @@ export function VideoProvider({ children }) {
                 ? current.filter((item) => item !== id)
                 : [...current, id]
         );
-    }, []);
+    }, [setFavourites]);
 
     const isFavourite = (videoId) => {
         return favourites.includes(Number(videoId));
@@ -46,11 +45,11 @@ export function VideoProvider({ children }) {
     const toggleWatchLater = (videoId) => {
         const id = Number(videoId);
 
-        if (watchLater.includes(id)) {
-            setWatchLater(watchLater.filter((item) => item !== id));
-        } else {
-            setWatchLater([...watchLater, id]);
-        }
+        setWatchLater((current) =>
+            current.includes(id)
+                ? current.filter((item) => item !== id)
+                : [...current, id]
+        );
     };
 
     const isWatchLater = (videoId) => {
@@ -66,31 +65,34 @@ export function VideoProvider({ children }) {
         []
     );
 
+    const lastPlaylistId = useRef(0);
+
     const createPlaylist = (name, description = "") => {
+        lastPlaylistId.current = Math.max(Date.now(), lastPlaylistId.current + 1);
         const newPlaylist = {
-            id: Date.now(),
+            id: lastPlaylistId.current,
             name,
             description,
             videoIds: [],
             createdAt: new Date().toISOString(),
         };
 
-        setPlaylists([...playlists, newPlaylist]);
+        setPlaylists((current) => [...current, newPlaylist]);
 
         return newPlaylist;
     };
 
     const deletePlaylist = (playlistId) => {
-        setPlaylists(
-            playlists.filter((playlist) => playlist.id !== playlistId)
+        setPlaylists((current) =>
+            current.filter((playlist) => playlist.id !== playlistId)
         );
     };
 
     const addToPlaylist = (playlistId, videoId) => {
         const id = Number(videoId);
 
-        setPlaylists(
-            playlists.map((playlist) => {
+        setPlaylists((current) =>
+            current.map((playlist) => {
                 if (playlist.id !== playlistId) {
                     return playlist;
                 }
@@ -110,8 +112,8 @@ export function VideoProvider({ children }) {
     const removeFromPlaylist = (playlistId, videoId) => {
         const id = Number(videoId);
 
-        setPlaylists(
-            playlists.map((playlist) => {
+        setPlaylists((current) =>
+            current.map((playlist) => {
                 if (playlist.id !== playlistId) {
                     return playlist;
                 }
@@ -138,13 +140,11 @@ export function VideoProvider({ children }) {
     const toggleLike = (videoId) => {
         const id = Number(videoId);
 
-        if (likedVideos.includes(id)) {
-            setLikedVideos(
-                likedVideos.filter((item) => item !== id)
-            );
-        } else {
-            setLikedVideos([...likedVideos, id]);
-        }
+        setLikedVideos((current) =>
+            current.includes(id)
+                ? current.filter((item) => item !== id)
+                : [...current, id]
+        );
     };
 
     const isLiked = (videoId) => {
@@ -162,18 +162,17 @@ export function VideoProvider({ children }) {
     const addToRecentlyWatched = useCallback((videoId) => {
         const id = Number(videoId);
 
-        setRecentlyWatched((current) => [
-            id,
-            ...current.filter((item) => item !== id),
-        ].slice(0, 6));
-    }, []);
+        setRecentlyWatched((current) =>
+            current[0] === id ? current : [id, ...current.filter((item) => item !== id)].slice(0, 6)
+        );
+    }, [setRecentlyWatched]);
 
     // -------------------------
     // CLEAR WATCH HISTORY
     // -------------------------
     const clearRecentlyWatched = useCallback(() => {
         setRecentlyWatched([]);
-    }, []);
+    }, [setRecentlyWatched]);
 
     return (
         

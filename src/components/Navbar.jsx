@@ -1,23 +1,55 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
 import {
   Menu,
   Play,
   Search,
   Bell,
   User,
+  UserPlus,
   Flame,
   Music,
   Star,
-  Settings,
+  LogIn,
   LogOut,
 } from "lucide-react";
 
-function Navbar({ onMenuClick }) {
+function Navbar({ onMenuClick, sidebarOpen }) {
+  const { user, logout } = useAuth();
+  const profile = useRef(null);
+  const profileButton = useRef(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const dismiss = () => setProfileOpen(false);
+    const outside = (event) => {
+      if (!profile.current?.contains(event.target)) dismiss();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    window.addEventListener("popstate", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      window.removeEventListener("popstate", dismiss);
+    };
+  }, [profileOpen]);
+
+  function closeAccountMenu() {
+    setProfileOpen(false);
+    profileButton.current?.focus();
+  }
+
+  function handleLogout() {
+    logout();
+    closeAccountMenu();
+    navigate("/", { replace: true });
+  }
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -39,8 +71,11 @@ function Navbar({ onMenuClick }) {
 
       <button
         className="menu-button"
+        id="navigation-toggle"
+        aria-controls="navigation-sidebar"
+        aria-expanded={sidebarOpen}
         onClick={onMenuClick}
-        aria-label="Open menu"
+        aria-label={sidebarOpen ? "Close menu" : "Open menu"}
       >
         <Menu size={22} strokeWidth={2} />
       </button>
@@ -62,6 +97,7 @@ function Navbar({ onMenuClick }) {
       <form className="navbar-search" onSubmit={handleSearch}>
         <input
           type="text"
+          aria-label="Search videos"
           placeholder="Search videos..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
@@ -128,11 +164,20 @@ function Navbar({ onMenuClick }) {
           )}
         </div>
 
-        <div className="profile">
+        <div className="profile" ref={profile} onKeyDown={(event) => {
+          if (profileOpen && event.key === "Escape") closeAccountMenu();
+        }}>
           <button
+            ref={profileButton}
             type="button"
             className="profile-button"
-            onClick={() => setProfileOpen((prev) => !prev)}
+            aria-label="Account menu"
+            aria-expanded={profileOpen}
+            aria-controls={profileOpen ? "account-options" : undefined}
+            onClick={() => {
+              setNotificationsOpen(false);
+              setProfileOpen((prev) => !prev);
+            }}
           >
             <div className="profile-avatar">
               <User size={18} strokeWidth={2} />
@@ -140,31 +185,34 @@ function Navbar({ onMenuClick }) {
           </button>
 
           {profileOpen && (
-            <div className="profile-menu">
-              <div className="profile-menu-header">
-                <div className="profile-menu-avatar">
-                  M
-                </div>
-
-                <div>
-                  <strong>Manu</strong>
-                  <span>User</span>
-                </div>
-              </div>
-
-              <div className="profile-menu-divider"></div>
-
-              <button className="profile-menu-item">
-                <User size={18} strokeWidth={2} /> My Profile
-              </button>
-
-              <button className="profile-menu-item">
-                <Settings size={17} /> Settings
-              </button>
-
-              <button className="profile-menu-item">
-                <LogOut size={17} /> Sign Out
-              </button>
+            <div className="profile-menu" id="account-options">
+              {!user ? (
+                <>
+                  <Link to="/login" className="profile-menu-item" onClick={() => setProfileOpen(false)}>
+                    <LogIn size={18} /> Sign in
+                  </Link>
+                  <Link to="/signup" className="profile-menu-item" onClick={() => setProfileOpen(false)}>
+                    <UserPlus size={18} /> Create account
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div className="profile-menu-header">
+                    <div className="profile-menu-avatar">{Array.from(user.name)[0]}</div>
+                    <div style={{ overflowWrap: "anywhere" }}>
+                      <strong>{user.name}</strong>
+                      <span>Signed in</span>
+                    </div>
+                  </div>
+                  <div className="profile-menu-divider" />
+                  <Link to="/profile" className="profile-menu-item" onClick={closeAccountMenu}>
+                    <User size={18} /> My profile
+                  </Link>
+                  <button type="button" className="profile-menu-item" onClick={handleLogout}>
+                    <LogOut size={18} /> Sign out
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

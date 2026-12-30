@@ -1,8 +1,12 @@
 # VidTube frontend integration plan
 
-Phase 8.4 review of the React client at checkpoint `65e6de4`. No React files changed. Use the [HTTP reference](../server/docs/API.md) for complete examples, validation, error statuses and quotas. The following paths are relative to `/api`. Account means a current bearer session. For optional auth, guests omit the header entirely.
+Phase 9 is complete. Authentication and account management use the backend.
+The earlier feature map records the starting point. See [final verification](#step-912-final-verification)
+for current limitations. Public videos and guest collections still use local data.
 
-## Existing structure
+Step 9.1 rechecked the Phase 8 map at `5273e53` on 2026-12-29. No React files changed. Use the [HTTP reference](../server/docs/API.md) for examples, validation, error statuses and quotas. Paths are relative to `/api`. Account means a current bearer session. For optional auth, guests omit the header entirely.
+
+## Step 9.1 historical structure
 
 `src/main.jsx` mounts StrictMode, ErrorBoundary and VideoProvider. `src/App.jsx` lazy-loads pages under React Router and handles sidebar state. Components include Navbar, Sidebar, VideoCard, VideoCardSkeleton and EmptyState. Pages import static records from `src/data/videos.js`. VideoContext and `hooks/useLocalStorage.js` hold browser-local collections. A separate `utils/storage.js` also reads and writes JSON. No API client, session provider or login route was found. The UI uses Streamly branding in places. Keep the current presentation while replacing data sources.
 
@@ -30,8 +34,8 @@ Use optional page and limit on lists. Read count and pagination from the respons
 | PlaylistDetails `/playlists/:id`, Play All, previous/next via ?playlist= | Optional GET /playlists/P?limit=100 | Read playlist.videos directly in order, playlist.isOwner and pagination.totalVideos. The limit covers current capacity. Handle zero visible videos, missing current membership and a disappearing playlist. A private non-owner receives 404. |
 | Player playlist chooser currently uses videoIds.includes | Owner POST or DELETE /playlists/P/videos/V, no body | List summaries lack videoIds. Read detail on selection to determine visible membership. Avoid fetching every detail for a menu. Add returns 201, duplicate or full returns 409, absent removal 404. Refresh on conflicts. |
 | Public discovery and visibility controls currently absent | Optional GET /playlists/public, owner PATCH /playlists/P with visibility | Public cards include creator name, thumbnail or null and visible videoCount. Owner list counts stored slots. Default private. Public visibility confers no edit rights. |
-| Signup and login currently absent | Public POST /auth/signup with name, email, password and POST /auth/login with email, password | Signup returns user only. Login returns token and user. Never use an email address as an ownership key. |
-| Navbar hardcoded profile, settings and sign-out buttons | Account GET /auth/me and PUT /auth/profile with name, avatar or email plus currentPassword for an address change | Use user.id, name, avatar, email and role. A changed email returns requiresLogin. Clear token and personal data, then request login. Local sign-out has no backend logout endpoint. |
+| Signup at /signup and sign-in at /login | Public POST /auth/signup with name, email, password and POST /auth/login with email, password | Signup returns user only. Login returns token and user. Never use an email address as an ownership key. |
+| Navbar account name and local sign-out, future profile editor | Account GET /auth/me and PUT /auth/profile with name, avatar or email plus currentPassword for an address change | Use user.id, name, avatar, email and role. A changed email returns requiresLogin. Clear token and personal data, then request login. Local sign-out has no backend logout endpoint. |
 | Password editor currently absent | Account PUT /auth/change-password with currentPassword and newPassword | On success always clear the session. There is no automatic refresh token. |
 | Notification menu, sidebar, NotFound and layout controls | Local UI only | No notification service or matching write endpoint exists. Browser route fallback and API 404 are separate. |
 | Future video administration | Admin POST /videos, PUT or DELETE /videos/V | No current admin screen. Use the API metadata rules. Public detail cannot load drafts. No admin catalog of drafts exists. Keep admin UI in its own approved phase. |
@@ -41,16 +45,831 @@ Use optional page and limit on lists. Read count and pagination from the respons
 1. **IDs.** Normalize video and playlist `_id` to a string `id` at the client boundary. Auth already returns `user.id`. Remove Number conversions and numeric subtraction in routing, toggles, filters and playlist selection. A seeded video may expose numeric legacyId. The API has no legacy-ID lookup. Do not infer a mapping by page position or silently assign local collections to the next signed-in person.
 2. **Presentation.** Replace abbreviated views strings and parseViews with numeric values plus display formatting. uploaded is an ISO date or null. Use an explicit unknown-date label or label createdAt separately. Creator is a display string, not a user object. Keep thumbnail and duration. Use the provided HTTPS YouTube embed URL directly after checking its allowed host and embed path. The iframe is a third-party player. A loaded frame does not prove playback.
 3. **Persistence.** Existing keys are `streamly-favourites`, `streamly-watch-later`, `streamly-liked-videos`, `streamly-recently-watched` and `streamly-playlists`. These keys have no account boundary. Keep guest data separate pending an explicit migration decision. Do not store credentials there. Start with in-memory bearer state and sign-in after reload unless a persistence policy is approved. If a session is restored, validate through /auth/me before showing personal data. Cancel pending account requests and clear private caches on logout, identity change or revoked credentials.
-4. **Known client issues from static review.** Video.jsx returns early before later useMemo and useState calls. Asynchronous loading can change hook order. Move hooks above conditional returns or split the loaded player before wiring requests. The storage hook passes updater functions to React but serializes the function itself. Favorites and recent history can persist an invalid value. Treat malformed storage as untrusted. No client fixes were applied.
+4. **Player and storage.** Step 9.1A separated the loaded player from route lookup and corrected persistence. Keep future loading and missing states outside the keyed player. Treat malformed storage as untrusted.
 5. **Playback and retries.** Decide the event that counts a watch before connecting mutations. StrictMode, rerenders and refreshed video objects can repeat the current effect. Use a stable playback event and one dispatch per intended watch. Avoid replaying non-idempotent POSTs after ambiguous timeouts. Refetch status when membership is uncertain.
-6. **Transport.** Introduce a single public API base setting for Vite, for example `VITE_API_BASE_URL=http://localhost:5000/api`. This is proposed configuration only. Add bearer headers only to the trusted API origin. Never ship database or signing configuration. Use JSON bodies only where required. Distinguish a 401 during login from an expired session. A 403 can indicate role denial or deactivation. Handle 404, 409, 413, 415, 429 and 5xx explicitly. Respect Retry-After if accessible or supplied by a same-origin proxy. Cross-origin browser access to quota headers needs explicit exposure.
+6. **Transport.** Use the [Step 9.2 configuration](#step-92-api-configuration). Add bearer headers only to the trusted API origin. Never ship database or signing configuration. Use JSON bodies only where required. Distinguish a 401 during login from an expired session. A 403 can indicate role denial or deactivation. Handle 404, 409, 413, 415, 429 and 5xx explicitly. Respect Retry-After if accessible or supplied by a same-origin proxy. Cross-origin browser access to quota headers needs explicit exposure.
 7. **UI states.** Replace Home's 700 ms placeholder timer with request lifetimes. Keep existing skeletons and empty states. Render failures with retry actions separately from empty pages. ErrorBoundary does not handle asynchronous fetch failures. Prevent late results from replacing a newer search or another account's data. Disable conflicting writes while pending.
 
-## Proposed Phase 9 sequence
+## Step 9.1 inventory and priorities
 
-1. Define API base, request helper, typed-by-convention response adapters, error handling and cancellation. Verify the browser origin and preflight.
-2. Add session context, restore/clear logic, signup, login, profile and password flows. Test guest access, revocation, account switching and role boundaries.
-3. Connect public lists and detail, replace numeric IDs, normalize dates and counters, and validate iframe playback. Decide the legacy link and title-sort policies.
-4. Connect separate view/history events, personal flags and collections. Verify refreshes, quota handling and duplicate suppression.
-5. Connect owner playlists, visibility and public discovery. Verify ordering, privacy and stale membership.
-6. Run lint, build and responsive browser checks across loading, empty, offline and error states. Coordinate later feature work with Phase 10. No Phase 9 implementation is authorized by this plan.
+The [roadmap](../ROADMAP.md) prioritizes authentication and profile rows in Phase 9.
+Phase 10 should connect public catalog and playback first, then account interactions,
+then playlists. Phase 11 covers administration. Layout stays local. Notifications,
+personalized recommendations and global alphabetical sorting lack matching APIs.
+
+```text
+index.html   package.json   vite.config.js   public/favicon.svg
+src/
+  main.jsx   App.jsx   index.css
+  assets/       Desktop and Mobile JPEGs for Home, Explore, Trending and Videoplayer
+  components/   Navbar.jsx Sidebar.jsx VideoCard.jsx VideoCardSkeleton.jsx
+                EmptyState.jsx ErrorBoundary.jsx
+  context/      VideoContext.jsx
+  data/         videos.js
+  hooks/        useLocalStorage.js
+  pages/        Home.jsx Explore.jsx Trending.jsx Category.jsx Video.jsx
+                Favourites.jsx WatchLater.jsx Playlists.jsx PlaylistDetails.jsx NotFound.jsx
+  utils/        storage.js
+```
+
+| Area | Current ownership and behavior |
+| --- | --- |
+| App and navigation | BrowserRouter, ten lazy routes including fallback, Suspense loader. App owns mobile drawer and overlay. Sidebar shows category links and context counts. |
+| Navbar and Explore | Local query, menus and filters. Navbar submits encoded URL parameters. Explore copies parameters into state and writes back. Prefer URL ownership to avoid stale back navigation or repeated searches. Profile and sign-out are placeholders. Three notifications are static. |
+| Home, Category and Trending | Ten static records, local category filtering, first of two featured records, five trending records, grid, ranked cards and local recommendations. Home simulates loading with eight skeletons. |
+| Cards and Video | Memoized thumbnail links with image fallback. Local iframe state, sharing, menu, nine other records as related items and playlist navigation. Context supplies collection actions. |
+| Personal lists | Context and browser storage drive likes, favourites, Watch Later, recent history and playlist creation, deletion, membership and ordered playback. No complete history page, authenticated state or API requests. |
+| Feedback | EmptyState handles empty results, NotFound handles unmatched routes and ErrorBoundary offers reload after render failures. |
+
+The first four storage keys above hold numeric ID arrays. Recent history is capped
+at six. Playlist objects hold a timestamp ID, name, description, videoIds and ISO
+createdAt. No persisted account, theme or layout preferences were found.
+Step 9.1A connected the storage helper to the hook for guarded reads and writes.
+A fresh provider value can rerender unrelated consumers.
+Keep React Context, separate session from collections and memoize stable actions
+and values where useful. Keep page filters, menus and pending states local.
+
+Retain guest keys untouched when signing in. Never merge automatically. For a
+future opt-in import, preview verified legacyId matches, duplicates and unresolved
+items before confirmation. Leave unmatched items local. A numeric link needs an
+explicit mapping or unavailable state. All ten embeds are YouTube. The backend
+accepts HTTPS www.youtube.com or www.youtube-nocookie.com embed paths with an
+11-character ID. Vimeo would need separate backend and player approval.
+
+## Proposed session and request boundaries
+
+AuthProvider wraps the router and starts as guest. If future policy permits
+restoration, add a checking state first. Validate any restored
+session with GET /auth/me. Keep temporary network failures retryable and private
+data hidden. Signup creates no session. Login supplies the token and user.
+Replace profile state from the returned user. End the session on email change
+requiring login or successful password change. Logout discards the local token
+without revoking other copies. No refresh or logout API exists.
+
+Scope private results to user.id and a session generation. On logout or account
+change advance the generation, abort requests, clear private state including
+badges and ignore late results. Keep public browsing open. Gate account screens
+after checking, retain only safe internal return paths and avoid redirecting from
+login to itself. Preserve guest collections separately. Use role for display
+only. The server enforces admin access and ownership.
+
+| Option | Compatibility and trade-off |
+| --- | --- |
+| Memory, recommended initially | Works with bearer auth. Reload requires login. Limits persistence, though active malicious scripts can still act as the user. |
+| sessionStorage | Bearer compatible across tab reloads. JavaScript can read the token. |
+| localStorage | Bearer compatible across restarts and shared across same-origin tabs. Greater exposure on shared machines and to malicious scripts. Avoid for tokens. |
+| Secure HttpOnly cookie | Prevents JavaScript reading the cookie. Requires server issuance, validation and expiry, logout, SameSite and CSRF controls, credentialed requests and compatible CORS. |
+
+See [OWASP browser storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html)
+and [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
+Vite loads the React plugin without an API proxy. Step 9.2 validated URL
+construction offline. No secrets belong in Vite.
+Axios interceptors could centralize requests but Axios is absent. Native Fetch
+supports AbortController and JSON without another dependency. Step 9.3 added
+the shared wrapper. Future consumers should cancel outstanding calls on navigation.
+
+| Result | UI behavior |
+| --- | --- |
+| 400, 413, 415 | Show safe validation, size or format feedback. |
+| 401 | Keep login errors inline. For expired or invalidated current credentials, end that session once. Ignore stale failures. |
+| 403 | Deny forbidden actions. Clear the session for confirmed deactivation only. |
+| 404, 409 | Show unavailable content or a conflict and refresh stale state. |
+| 429 | Pause retries and show available cooldown information. |
+| 500, network or cancellation | Offer safe read retries for failures. Suppress intentional aborts and never expose raw server traces. |
+
+## Visual baseline
+
+Keep VidTube branding, Arial/Helvetica, dark surfaces #0f0f0f, #181818, #222222
+and #292929, white and #aaa text, Lucide icons, 16:9 media, skeletons and spinners.
+Retain the 70 px navbar and 240 px sidebar. At 768 px and below keep the 65 px
+bar and sliding drawer with overlay. The logo hides at 580 px. Preserve CSS
+breakpoints at 1200, 900, 768, 650, 600, 580, 550 and 450 px. The main grid
+steps from four columns to three, two and one at 1200, 900 and 600 px.
+Use narrow account forms within the existing shell with visible labels, keyboard
+focus, inline errors and pending buttons. Reuse the profile menu for account
+actions. Keep legacy Streamly storage names independent of brand copy.
+
+## Historical Step 9.1 baseline before stabilization
+
+Node 24.18.0. Installed React and React DOM 19.3.0, React Router DOM 7.18.4,
+Lucide React 1.52.0, both React type packages 19.3.0, Vite 8.3.2, React plugin
+6.1.1 and Oxlint 1.86.0. No dependency warnings observed.
+
+- `npm run lint` failed with two errors and 11 warnings. High severity for
+  Video.jsx lines 145 and 150 where hooks follow an early return. In Chrome,
+  switching from video 1 to a missing video within the app triggered React
+  error #300 and the reload fallback. Fix hook order before asynchronous playback.
+- High severity for guest data integrity. After favouriting video 1 the isolated
+  profile held literal `undefined` for favourites and recent history. Do not
+  overwrite existing data when recovering malformed values.
+- Medium risk for Explore URL synchronization and stale context writes.
+  The invalid primary color in index.css line 3 left the logo icon background
+  transparent. Confirm the intended accent before correcting it.
+- Lint warnings cover VideoContext unused imports, effect/callback dependencies
+  and mixed exports, Video callback ordering and dependencies, Explore's unused
+  import, App's nested loader and an unused server error parameter.
+- `npm run build` passed in 880 ms, 1,923 modules, ignored dist/index.html,
+  dist/favicon.svg and dist/assets/. Raw/gzip kB were 279.52/88.79 for entry JS,
+  30.54/5.75 for CSS, 3.53/1.35 for static data and 0.47/0.30 for HTML.
+  Lazy pages ranged from 0.19/0.16 to 6.82/2.42. Preserve splitting and measure
+  initial JS cost and provider rerenders as data grows.
+- Isolated Chrome served the build on loopback. Home showed ten cards, four
+  columns at 1440 px and one at 390 px. Mobile drawer and overlay worked.
+  React search returned one result and Music two. Checked Trending, empty
+  collections, playlists, missing playlist, unknown route and player shell.
+  No other console errors observed. External media was intercepted. Live playback,
+  remote images, API calls and authenticated flows were outside this baseline.
+
+## Step 9.1A stabilization and verification
+
+The route now renders a player keyed by video ID only for a matching record.
+This fixes the conditional hook crash and resets loading, error and menu state.
+The storage hook formerly serialized updater functions as `undefined`. It now
+writes the committed array in an effect, skipping initial reads and unchanged
+state. Valid numeric IDs retain order. Reads filter duplicates and invalid
+entries in memory. Mounting alone does not rewrite malformed data. A subsequent
+collection change saves the new array. Unavailable storage leaves changes in
+memory only. Previously lost values cannot be reconstructed.
+
+Functional setters prevent stale snapshots in likes, Watch Later and playlist
+changes. Consecutive playlist creations use increasing IDs within the provider.
+Repeating the newest video keeps the existing history reference.
+
+- `node --test tests/storage.test.js` passed 4/4. Lint passed with two warnings.
+  The provider and hook still share exports to preserve consumer imports.
+  The unused backend catch parameter is outside frontend scope.
+- Vite development mode with isolated Chrome verified cards, related navigation,
+  missing IDs, back and forward, menu reset, rapid visits, six unique recent IDs,
+  refresh and clear. StrictMode wrote once on first visit and zero times on
+  same-video reload. No individual removal control exists.
+- Favourites and Watch Later survived refresh and toggled off. Mixed and malformed
+  fixtures recovered on changes. Blocked storage allowed in-memory favourites.
+  Playlist creation and membership changes, search and category results, 1440 px
+  and 390 px grids and mobile drawer passed. No browser console errors observed.
+  External media was stubbed. Vite warned about the /public/favicon.svg path.
+- Build passed with 1,924 modules. Entry JS was 280.13/88.97 kB raw/gzip,
+  Video 6.87/2.43 and CSS unchanged. Explore URL synchronization and the primary
+  color declaration remain open. No API or authentication work was performed.
+
+## Step 9.2 API configuration
+
+The trackable root `.env.example` documents the public development setting.
+Use the same line in the ignored root `.env.development.local` for local work.
+Preserve existing values when setting up another checkout.
+
+```dotenv
+VITE_API_BASE_URL=http://localhost:5000/api
+```
+
+[Vite environment variables](https://vite.dev/guide/env-and-mode) are loaded
+at startup. Restart the dev server after changes. Mode-specific files override
+generic files and existing process variables take precedence. Treat all
+`VITE_*` values as public build inputs. Keep database URLs, signing keys,
+credentials and tokens exclusively on the server.
+
+For [Netlify](https://docs.netlify.com/build/environment-variables/get-started/),
+set `VITE_API_BASE_URL` in the site's environment variables for the appropriate
+build context once the actual HTTPS backend origin is known. Append `/api`.
+Rebuild after changes. No production URL has been assigned. Without it the
+static frontend still builds and runs. Calling `getApiConfig()` throws a
+configuration error before URL construction. Handle this at request time.
+There is no localhost fallback. Review the configured host before release.
+
+In `src/config/api.js`, use `getApiConfig().apiUrl(endpoints.auth.me)` for
+an API URL and `getApiConfig().rootUrl` only for GET /. Health uses
+`endpoints.system.health`. Paths are relative and shared across methods.
+The six groups cover system health, auth, videos, interactions, collections
+and playlists. Use `endpoints.playlists.member(playlistId, videoId)` for
+membership. Dynamic IDs must be 24 hexadecimal characters. Query parameters
+belong in URLSearchParams after construction. No request code is present.
+
+The base must be an origin plus exactly /api. Trailing slashes are removed.
+Only development allows HTTP on localhost, 127.0.0.1 or [::1]. Credentials,
+queries and fragments are rejected. Endpoint segments permit letters, digits
+and hyphens. Absolute URLs, duplicate prefixes, encoded paths and traversal
+are rejected. Future request code must also handle redirects safely.
+
+### Offline CORS review
+
+Express fixes the allowed browser origin to `http://localhost:5173`, matching
+the default Vite origin. Other ports, 127.0.0.1 and IPv6 loopback are distinct
+origins. Use `npm run dev -- --port 5173 --strictPort` to avoid a port change.
+The installed cors middleware handles OPTIONS before routes, allows GET, HEAD,
+PUT, PATCH, POST and DELETE and reflects requested headers including
+Authorization and Content-Type. Bearer and JSON requests require cross-origin
+preflight. Before hosting, approve the exact Netlify or custom frontend origin
+on the backend or arrange same-origin routing. Verify preflight, actual response
+headers, quota header exposure and connectivity separately with authorization.
+
+### Offline checks on 2026-12-30
+
+- `node --test tests/apiConfig.test.js` passed 15/15 including comparison with
+  the distinct paths used by all 37 documented operations.
+- `node --test tests/storage.test.js` passed 4/4.
+- `npm run lint` passed with the two 9.1A warnings. `npm run build` passed.
+- Vite development module loading resolved the expected health URL. An in-memory
+  production build of the module confirmed missing configuration fails on use.
+  The application bundle contained no detected backend secrets or local API URL.
+  No API requests or live CORS checks were made.
+
+## Step 9.3 Fetch client
+
+`src/api/client.js` exports a default public request function named `request`
+and a factory named `createApiClient`. The UI does not call either yet.
+These examples show future use from a module under src/api.
+
+```js
+import { request, createApiClient } from "./client.js";
+import { endpoints } from "../config/api.js";
+
+const controller = new AbortController();
+const videos = request(endpoints.videos.list, {
+    query: new URLSearchParams({ category: "Music", page: "1" }),
+    signal: controller.signal,
+    timeoutMs: 8000,
+});
+// Call controller.abort() when leaving the page.
+
+const send = createApiClient({ getSession, onUnauthorized });
+const profile = send(endpoints.auth.me, { auth: "required" });
+const discovery = send(endpoints.playlists.public, { auth: "optional" });
+const update = send(endpoints.auth.profile, {
+    method: "PUT", auth: "required", body: { name: "Example User" },
+});
+```
+
+GET is the default and rejects bodies. POST, PUT, PATCH and DELETE accept
+optional JSON bodies including false, zero and null. Only supplied bodies set
+Content-Type. Use endpoint builders and pass query separately. Configuration
+is resolved on use. Trusted factory dependencies getConfig and fetchImpl allow
+offline tests. Never pass untrusted input as factory dependencies.
+
+Public mode skips session lookup. Optional mode accepts a guest when getSession
+returns null. Required mode rejects a guest before Fetch. Both authenticated modes
+require a syntactically safe bearer value when a session is present. Token
+validity is decided by the server. Request options are limited to method, auth,
+query, body, signal and timeoutMs. Cookies are omitted and caching is disabled.
+Manual redirect handling rejects redirects, including browser opaque redirects.
+No automatic retries, refresh, guest downgrade or navigation occur.
+
+Step 9.4 shares one client per provider. The synchronous getSession callback
+must return the same immutable object containing token throughout one session
+and a fresh object for every replacement. On authenticated 401, the client
+checks identity and invokes onUnauthorized(snapshot) at most once per current
+session. Login, public calls and ordinary 403 responses do not trigger it. Clear state
+synchronously or recheck identity before changing it after any await. The
+observer cannot replace the original error. Never log the snapshot.
+
+Successful JSON passes through with all metadata. Empty successes and 204
+return null. ApiError in src/api/ApiError.js exposes kind, status (nullable),
+code and message. HTTP errors use stable client codes because the current
+backend has no consistent application code field. Only reviewed validation
+messages pass through. Other text, HTML, payloads and transport exceptions
+are discarded. Use the HTTP behavior table above. Other kinds are configuration,
+request, auth, redirect, response, network, offline, cancelled and timeout.
+Offline is a browser hint. The timeout defaults to 15 seconds, includes body
+reading and can be disabled with zero. Caller aborts are distinct from timeout.
+Cleanup removes the abort listener and timer on completion.
+
+On 429 inspect error.rate for retryAfter and reset in seconds, limit and
+remaining. Hidden headers produce null values. Retry-After supports seconds
+and HTTP dates. Do not replay a mutation after an ambiguous failure.
+
+### Offline verification on 2026-12-30
+
+- `node --test tests/apiClient.test.js` passed 39/39 using injected Fetch
+  doubles with global network access through Fetch disabled.
+- `node --test tests/apiConfig.test.js` passed 15/15.
+- `node --test tests/storage.test.js` passed 4/4.
+- `npm run lint` retained two baseline warnings. `npm run build` passed.
+  An independent Vite production bundle of the client rejected missing
+  configuration before Fetch. The UI bundle still excludes the unused client.
+- Live API traffic, CORS preflight, browser redirect behavior, quota visibility
+  and real session invalidation require separate authorized verification.
+
+## Step 9.4 authentication foundation
+
+The application mounts AuthProvider inside ErrorBoundary above VideoProvider
+and App. It needs no router access. The provider subscribes to a per-mount
+store with useSyncExternalStore. Context, provider and hook live in separate
+modules. No consumer receives the private session snapshot.
+
+| useAuth() member | Contract |
+| --- | --- |
+| status | guest, loading or authenticated |
+| user | Frozen display fields id, name, email, avatar and role, or null |
+| isLoading | An authentication attempt or current-user refresh is pending |
+| isAuthenticated | An established user exists, including during a refresh |
+| establishSession(load) | Register a callback before starting work. It receives an AbortSignal and must resolve to a successful login response. Returns the validated display user. |
+| refreshUser(signal) | Share an in-flight required GET /api/auth/me. The first caller controls cancellation. Update only the same account. |
+| request(path, options) | Session-aware Step 9.3 client with optional or required calls tied to session lifetime |
+| logout() | Abort pending work and discard private in-memory state without navigation |
+
+The service checks the success flag, user fields, ID and token shape. Current
+user responses also require an active account. Signup returns no token and
+cannot establish a session. The backend alone verifies signatures and authorizes
+roles. Never use the display role as evidence of permission.
+
+The same pending loader function shares one promise. A different loader
+supersedes the older attempt. Every successful establishment creates a fresh
+immutable credential object, even for the same account. Refreshing display
+fields keeps identity stable. Replacement, logout and provider cleanup abort
+session work. Identity checks prevent late results from updating a newer user.
+An authenticated 401 or the exact backend 403 deactivation response ends the
+current session once. Public login errors, ordinary permission denials,
+malformed profiles, cancellation and temporary failures preserve the user.
+
+Reload always starts as guest without a request. No cookies or browser
+storage hold credentials. Local logout cannot revoke a copied server token.
+There is no refresh-token or logout endpoint. Step 9.7 retains memory-only sessions.
+VideoContext remains guest-only. Its local collections are never uploaded,
+copied into auth state or erased on logout. Future account collections need
+their own account-scoped state.
+
+### Verification on 2026-12-30
+
+- Node tests exercised the store, service and injected client independently of
+  React. Run `node --test tests/authSession.test.js` (24), `node --test tests/storage.test.js`
+  (4), `node --test tests/apiConfig.test.js` (15) and `node --test tests/apiClient.test.js`
+  (39). All 82 passed.
+- An in-memory Vite test probe used the mounted StrictMode provider in isolated
+  Chrome. Guest startup and reload issued zero Fetch calls. Synthetic sign-in,
+  two refreshes sharing one mocked GET, updated name, logout, guest favourite
+  preservation, ten home cards and player navigation passed without console errors.
+- Lint retained the two baseline warnings. Production build passed without an
+  API address. Live JWT verification, actual account transitions, CORS and
+  external media playback were not tested. Signup and login screens were pending at 9.4.
+
+## Step 9.5 signup
+
+Guests can open Create account from the navbar account menu or visit
+`/signup` directly. The lazy Signup page uses the existing layout and a
+page-specific stylesheet. Each input has a label, autocomplete hint and linked
+feedback. Submission focuses the first invalid input. Both password inputs
+have independent visibility controls.
+
+`validateSignup` in src/utils/signup.js mirrors the controller and User model.
+Trim the name to 2–50 JavaScript string units. Trim and lowercase the email
+and require a local part, one @ and a dotted domain without whitespace.
+Passwords must be nonblank, at least eight JavaScript string units and at most
+72 UTF-8 bytes. Preserve spaces and compare confirmation exactly.
+
+`signup(request, values, signal)` in src/api/authService.js uses the Context
+request function and public POST /api/auth/signup. Send only name, email and
+password. Confirmation stays in the form. The backend assigns the user role
+and allows five attempts per IP per hour. The expected 201 JSON contains
+success true, message and user with id, name, email, avatar, role and createdAt.
+Validate identity and creation data and reject unexpected session tokens.
+Success resets the form and offers Continue browsing without login, credential
+storage or session replacement. Guests can choose Sign in after registration.
+
+A synchronous pending-request guard and disabled controls prevent duplicate
+submissions. Unmount aborts handling. Failures keep the form available for
+correction. Display safe feedback for 400, 409, 413, 415, 429, server failures,
+configuration, connection and response errors. Use visible Retry-After seconds
+when supplied. Never retry automatically. A timeout or cancellation cannot
+establish whether the server created the account.
+
+### Mocked checks on 2026-12-30
+
+- `node --test tests/signup.test.js` passed 18/18. All 82 previous tests
+  passed. Lint retained two baseline warnings. Production build passed.
+- Isolated Chrome with synthetic Fetch responses verified account-menu entry,
+  direct navigation, back/forward, mobile drawer, keyboard focus, validation,
+  visibility, progress, duplicate suppression, 409/500/429 feedback, success,
+  unchanged guest favourite and cancellation after navigating away. No console
+  errors or horizontal overflow at 320, 375, 768, 1024 and 1440 px.
+- Production preview without a configured API rendered the guest homepage and
+  signup page. Submitting showed configuration feedback with zero Fetch calls.
+
+### Isolated live registration on 2026-12-30
+
+Chrome used native Fetch from http://localhost:5173 to http://localhost:5000/api
+with the real Express app and a fresh loopback replica set. Only external images
+were stubbed. The helper verified process and database ownership. All seven
+models were empty with their declared indexes and health returned 200.
+OPTIONS returned 204 with the exact frontend origin, POST and Content-Type.
+Registration omitted authorization and cookies. Manual redirects were enabled
+and no redirect occurred.
+
+Empty input, malformed email, invalid name, short password, mismatched confirmation
+and excessive bytes produced no requests. Three rapid submissions produced one
+POST and a disabled button. The 201 response contained only success, message
+and the expected user fields. The form reset, guest browsing continued and
+favourites, Watch Later, history and playlists remained unchanged. The stored
+user had normalized fields, ordinary role, active status, tokenVersion zero,
+valid timestamps and only expected fields. Bcrypt cost 12 matched the exact
+multibyte password with surrounding spaces and rejected its trimmed variant.
+
+The live limiter counted six attempts from one IP without resets. In order,
+these were success (201), browser duplicate (409), normalized direct duplicate
+(409), protected-field submission (201 with safe defaults), an abandoned
+registration that still committed, and a blocked attempt (429). The browser
+left the pending form safely. Cancellation did not undo the write. Three users
+existed at the end. No automatic retry occurred. The server supplied Retry-After
+on 429 and RateLimit on responses, but CORS hid them from JavaScript. The page
+correctly displayed generic cooldown guidance.
+
+The signup form fit 320, 375, 768, 1024 and 1440 px. No JavaScript errors were
+observed. All 100 frontend and 55 backend offline tests passed. Nine backend
+authentication integration tests passed on a second fresh replica set, including
+invalid input and concurrent claims producing one 201, one 409 and one record.
+Lint retained two warnings. Production build passed without a configured API.
+Both database processes exited with code zero and all five ports were released.
+This verifies local signup only. Hosted origins remain unverified.
+
+## Step 9.6 login
+
+The guest account menu, signup form and registration success screen link to
+`/login`. Login and signup share AuthField and the existing card styles.
+The public login service sends only trimmed lowercase email and the original
+password. The form checks email format and rejects blank passwords or more
+than 72 UTF-8 bytes. Login imposes no signup minimum. The server limits failed
+attempts to ten per IP per 15 minutes.
+
+`login(auth, values, signal)` registers the attempt through establishSession.
+It checks the returned email against the submission and uses the existing
+session validator for the token and user. A successful attempt clears the
+form, replaces the login history entry with home and displays the user name
+in the account menu. Reload returns to guest. No credentials are persisted.
+Existing collections remain browser-local. Leaving the form cancels pending
+work. Duplicate submits are ignored. Failed attempts do not retry or clear
+an established session. See Step 9.7 for logout and session lifetime.
+
+On 2026-12-30 `node --test tests/*.test.js` passed 111/111 including 11 login
+tests. Lint retained two baseline warnings and the production build passed.
+Isolated Chrome with mocked Fetch verified signup success to login, guest
+navigation, five widths (320 through 1440 px), validation, password visibility,
+cancellation, double submits, 401/403/429/500 feedback, successful navigation,
+account display, favourite preservation and guest reload without JS errors.
+
+### Isolated live login
+
+On 2026-12-30 isolated Chrome used native Fetch from http://localhost:5173
+to http://localhost:5000/api. Only external images were stubbed. Express
+initialized seven empty models and their indexes on a fresh loopback replica
+set. Health returned 200. An in-memory Vite probe observed the mounted
+provider and invoked refreshUser without adding a route or changing source.
+
+Two synthetic browser registrations led to login as guests. Each successful
+login produced one POST despite three rapid submits. Both returned 200, cleared
+the form and showed the correct account on home. Login sent no authorization
+or cookies. OPTIONS returned 204 for JSON POST and bearer GET with the exact
+frontend origin. GET /auth/me returned 200 for each account. The signed HS256
+claims matched the database IDs, initial token versions and 900-second test
+lifetime. Reload returned to guest without an auth request. The second login
+used the other account. Incrementing that fixture's tokenVersion caused the
+next refresh to return 401 and clear the session.
+
+Wrong and unknown credentials returned the same 401 feedback. An inactive
+fixture returned 403. Those three failures plus seven invalid direct requests
+reached the ten-failure quota. The two successful logins did not consume it.
+The next browser attempt received 429 without retry. Retry-After was present
+on the server but hidden by CORS, so the UI used generic guidance.
+
+Guest favourites, Watch Later, history and playlists stayed intact. No extra
+web storage entries, visible cookies or JavaScript errors were observed.
+Login fit 320, 375, 768, 1024 and 1440 px. All 111 frontend tests, 55 backend
+offline tests and nine authentication integration tests passed. The latter
+used a separate fresh replica set. Build passed with the two existing lint
+warnings unchanged. Both databases exited cleanly and all five ports were
+released. This run did not test hosted origins or persistent sign-in.
+
+## Step 9.7 session lifetime and logout
+
+Keep credentials in private memory only. Reload starts as guest with no
+restoration request. There is no remember-me option, browser token storage,
+authentication cookie or token refresh. Review persistence before production.
+Secure HttpOnly cookies remain a possible future option requiring backend
+support, appropriate CSRF controls and an approved cross-origin policy.
+
+The account menu's Sign out button calls the existing useAuth logout action.
+It closes the dropdown, returns focus to the account button and replaces
+the current history entry with home. Guest actions are Sign in and Create
+account. Escape, outside interaction and browser history changes dismiss
+the menu. Explore skips redundant query writes that discarded Forward on
+return from signup.
+
+Logout drops the private session and user, aborts account requests and pending
+login attempts, and invalidates late completions. Repeating logout as a guest
+does nothing. Public browsing remains available. Guest collections and layout
+settings stay local and separate. No server logout request is sent. A copy of
+an issued JWT can remain valid until expiry or server-side invalidation.
+
+The client does not decode expiration or schedule timers. An idle tab may
+display a stale account name until the next authenticated request or reload.
+An authenticated 401 or the exact deactivation response clears the matching
+session. Ordinary 403, network and server failures preserve it.
+
+### Mocked verification on 2026-12-30
+
+All 119 frontend tests passed, including eight new lifecycle cases. Lint
+retained two baseline warnings and production build passed. Isolated Chrome
+verified keyboard and touch logout, visible focus, dismissal, Back/Forward,
+account switching without reload, guest storage and reload without requests.
+Controls fit at 320, 375, 768, 1024 and 1440 px. Mocked expiration, revocation
+and deactivation returned to guest. Ordinary 403, 500 and network failures
+retained the account. No browser JavaScript errors were observed.
+
+### Isolated live session lifecycle
+
+On 2026-12-30 Chrome at http://localhost:5173 used native Fetch with Express
+at http://localhost:5000/api. Fresh loopback replica sets isolated the main
+lifecycle run, six-second JWT run and backend authentication suite. The two
+browser runs verified empty collections, seven models, declared indexes,
+health 200 and authenticated CORS preflight 204 before completing the checks.
+
+Two distinct accounts registered through the main browser run. Desktop sign-out
+returned focus to the account button, closed the menu and restored guest links
+on home. A required request then failed locally without reaching Express.
+The second account signed in without a reload, displayed its own name and
+returned its own identity from GET /auth/me. Touch sign-out passed. The menu
+fit 320, 375, 768, 1024 and 1440 px with 44 px minimum action height.
+Back and Forward preserved guest state and the Explore history fix held.
+
+An in-memory probe delayed delivery of actual server responses after Fetch
+received them. It did not fabricate statuses or credentials. The provider's
+logout action cancelled a pending login. Menu logout cancelled a current-user
+read while an independent public catalog request could still finish. A delayed
+401 for the first account left the second session intact. A held 200 could
+not restore a revoked session. These checks cover client handling of late
+responses, not cancellation of work already completed on the server.
+
+A synthetic token retained in process memory still worked after local logout.
+Incrementing that fixture's tokenVersion invalidated the copy. A matching 401
+cleared the current account and a fresh login worked. An ordinary admin-route
+403 preserved the session, while confirmed deactivation cleared it. In the
+short-lifetime run, the token worked initially. After seven idle seconds the
+name remained until the next authenticated read returned 401. The retained
+copy also expired. No automatic login or refresh occurred.
+
+All five guest collections and a layout fixture survived. No extra web storage
+entries, visible cookies or JavaScript errors were observed. Reload returned
+to guest. The 119 frontend, 55 backend offline and nine connected authentication
+tests passed. Production build passed and lint retained two known warnings.
+All three database processes exited with code zero and six ports were released.
+Hosted environments and persistent authentication remain outside this check.
+
+## Step 9.8 protected routes and guest browsing
+
+| Access | React Router paths | Behavior |
+| --- | --- | --- |
+| Public discovery | `/`, `/explore`, `/category/:category`, `/trending` | Home includes featured content and local history. Explore supports search. |
+| Public player | `/video/:id` | Related video links and local history remain available. |
+| Public collections | `/favourites`, `/watch-later`, `/playlists`, `/playlists/:id` | Existing browser collections stay local and separate from server accounts. |
+| Public fallback | `*` | Unmatched paths show the existing 404. |
+| Guest only | `/login`, `/signup` | Signed-in visitors skip both forms. |
+| Authenticated | `/profile` | My profile in the account menu opens the validated name and email read-only. |
+| Administrator | None | Future admin pages should check the validated role and show access denied while retaining ordinary sessions. |
+
+The backend remains responsible for authorization on every protected operation.
+Public routes sit outside ProtectedRoute. Its two modes use useAuth and a
+nested Outlet. The account branch shows PageLoader during unresolved loading,
+retains an established user during refresh and renders no account content
+for guests. The guest branch keeps a pending login mounted. A successful
+session triggers one replacement navigation. Navigation never requests /me.
+
+Guest profile visits replace the current entry with login. Router state carries
+only `/profile` or `/profile#account` through links between the forms. Profile
+has no supported query parameters. The guard discards queries and unknown
+anchors before saving the destination and checks the exact allowlist again
+before returning. Missing, malformed, external, encoded, protocol-relative
+and authentication-page destinations fall back to home. No redirect target
+or credential is written to localStorage or sessionStorage.
+
+Sign out clears the session and replaces the page with home. The guard skips
+a stale profile redirect if the browser has already navigated away. Expiry,
+revocation and confirmed deactivation redirect to login when the session
+receives the corresponding failure. Ordinary 403, network and server failures
+preserve the account. Reload loses the memory-only session.
+
+### Mocked verification on 2026-12-30
+
+`node --test tests/*.test.js` passed 132 tests including 13 new route tests.
+`npm run lint` retained the two known warnings with zero errors. `npm run build`
+and `git diff --check` passed. Production preview without VITE_API_BASE_URL
+rendered guest home and redirected profile to login without API requests.
+
+Isolated Chrome with synthetic Fetch responses verified the form round trip,
+profile return, invalid destination fallback, account switching, guest-only
+redirects, logout, Back, Forward, refresh failures, invalidation and reload.
+Profile fit 320, 375, 768, 1024 and 1440 px. Checks covered discovery, search,
+category, trending, local collections, mobile sidebar, 404, player iframe,
+related navigation and history. Five guest collections and a layout fixture
+survived authentication changes. External media was stubbed.
+
+### Isolated live route verification on 2026-12-30
+
+Chrome used local Vite and Express with a fresh loopback MongoDB process.
+Two synthetic registrations and five logins succeeded. Direct profile entry
+returned through login to /profile#account. Sign out returned home. Back and
+Forward stayed signed out. Invalid destinations fell back to home. Account
+switching, guest-only redirects and reload passed at the expected routes.
+The profile fit all five widths from the mocked run.
+
+An in-memory browser probe invoked the existing AuthProvider actions. Two
+current-user reads succeeded. Incrementing the fixture token version and
+letting a five-second token expire each produced 401 on the next read.
+The idle profile remained visible until that read. Deactivation produced
+403 and cleared the profile. All three invalidations redirected to login.
+An ordinary user's denied video creation returned 403 and preserved access
+to the profile. No video was created.
+
+No extra API calls occurred during navigation or reload. The five local
+collections and layout fixture survived session changes without extra web
+storage entries or visible cookies. Public browsing, related navigation and
+history passed with external media stubbed. Chrome reported no script errors.
+All 132 frontend and 55 backend offline tests passed. Build passed and lint
+retained two known warnings. MongoDB exited with code zero and all three
+loopback ports were released.
+
+## Step 9.9 profile display and editing
+
+The protected profile now refreshes once on entry through GET /auth/me.
+It keeps the last validated details visible during refresh and provides a
+manual refresh button. Other routes still have no automatic account read.
+Editing supports a trimmed 2–50 character name and a public HTTPS avatar
+URL of up to 2048 characters. Clear the URL to remove it. The URL is shown
+as text to avoid external image requests. Email remains read-only.
+
+PUT /auth/profile receives only changed name and avatar fields. The returned
+identity and submitted changes must match before the session and navbar
+update. Concurrent reads share the pending operation. Writes are blocked
+while another profile operation runs. Logout cancels session work and a new
+account gets a fresh editor. Failed saves retain the draft. If the outcome
+is uncertain, cancel and refresh before retrying.
+
+All 141 frontend tests passed with `node --test tests/*.test.js`, including
+nine profile tests. Lint retained two existing warnings and build passed.
+Isolated Chrome with mocked Fetch verified automatic and manual refresh,
+validation, conflict recovery, save, menu synchronization, avatar removal,
+cancel and guest storage preservation.
+
+### Isolated live profile verification
+
+The first browser check ran before login settled. The rerun waited for the
+authenticated profile and used a new local MongoDB process. Chrome and
+Express completed two registrations, six logins and seven current-user reads.
+Three profile saves updated the first account's name and avatar, changed
+the second account's name and cleared the first avatar. Database checks
+and subsequent logins confirmed persistence and isolation.
+
+Invalid name and HTTP avatar requests returned 400 without changing the
+stored profile. Revocation during editing returned 401 on save. Deactivation
+returned 403. Both rejected saves left the name unchanged and returned the
+browser to login. Guest collections and layout survived. No browser script
+errors occurred on the completed run. Both databases exited with code zero
+and the test ports were released. All 141 frontend and 55 offline backend
+tests passed. Build passed and lint retained the two known warnings.
+
+## Step 9.10 email and password changes
+
+The protected profile has separate AccountSecurity forms outside name and
+avatar editing. Each reuses AuthField, AuthProvider and the centralized
+authenticated client. Passwords stay in uncontrolled inputs until submission.
+They are never trimmed for transmission or copied to storage or router state.
+Unmounting removes the inputs. A successful change resets the submitted form.
+
+| Authenticated PUT | Request and validation | Confirmed HTTP 200 result | Limit |
+| --- | --- | --- | --- |
+| `/api/auth/profile` | Only email and currentPassword. Trim and lowercase the address, require a local part and dotted domain without whitespace, and reject the current normalized address. | success true, matching user ID and new email, requiresLogin true and the email update message | 5 changed-address attempts per account per 15 minutes |
+| `/api/auth/change-password` | Only currentPassword and newPassword. Require a different nonblank new password of at least 8 JavaScript string units and exact local confirmation. | success true and “Password changed successfully” without requiresLogin | 5 per IP per 15 minutes |
+
+Both require a nonblank current password. Each password is limited to 72
+UTF-8 bytes. The backend checks password reuse with bcrypt and increments
+tokenVersion on either successful change. Ordinary profile edits stay independent.
+The session locks out competing edits and reads during submission. Only the
+matching session can clear its user and token, abort pending authenticated
+requests and publish a one-time change type. AccountBoundary replaces the
+route with /login. Login consumes the notice and requests the new credentials.
+There is no automatic sign-in or credential retry.
+
+Incorrect current passwords return 400 and keep the session. Other validation
+errors also use 400. A bearer 401 or confirmed deactivation 403 clears the
+session. Ordinary 403 retains it. A missing account during password change
+can return 404. A 409 distinguishes an already registered address from
+concurrent changes. A 429 uses Retry-After when available. Network, offline,
+timeout, cancellation, server and unexpected success responses leave the
+outcome uncertain. Refresh profile manually to check session validity before
+retrying. A refresh cannot prove that an in-flight write was rolled back.
+
+Mocked Chrome checked both forms at 320, 375, 768, 1024 and 1440 px,
+including labels, visibility controls, focus, duplicate submission, errors,
+login replacement, history and guest storage.
+
+`node --test tests/*.test.js` passed all 165 tests, including 24 new account
+security cases. `npm run lint` retained two known warnings and zero errors.
+`npm run build` and `git diff --check` passed. This first check used mocked responses.
+
+### Isolated live credential verification
+
+Chrome, Vite and Express used a fresh loopback MongoDB process and two
+synthetic accounts. Incorrect confirmations returned 400, duplicate email
+returned 409 and password reuse returned 400. Each successful form submission
+replaced the profile with login. Back and Forward kept the account signed
+out. The old email and later the old password failed with 401. Fresh login
+worked after each change. Previously issued tokens returned 401 on /me.
+The first account's tokenVersion advanced from 0 to 1 to 2. The second
+account and its active session remained unchanged during those edits.
+
+Two concurrent password updates on the second account returned 200 and 409.
+The version advanced once and only the winning new password worked. Both
+credential quotas returned 429 with Retry-After on attempt six. Current
+sessions still worked after throttling. Direct API checks supplemented the
+browser for token replay, password reuse, concurrency and rate limits.
+
+Five guest collections and the layout fixture survived. Chrome reported no
+script errors. All 165 frontend and 55 offline backend tests passed. Build
+passed and lint retained two known warnings. MongoDB exited with code zero,
+Chrome closed and all three test ports were released.
+
+## Step 9.11 responsive authentication regression
+
+Chrome measured login, signup, profile editing and both account security
+forms at 320, 375, 768, 1024 and 1440 CSS pixels. The original mobile
+sidebar allowed Tab to reach an offscreen link. Closed mobile links are
+now hidden from keyboard navigation. Opening the menu focuses its first
+link and Escape returns focus to the toggle. The toggle exposes its state,
+search has an explicit label and navbar controls have visible keyboard focus.
+The smallest measured navigation button was 20 by 25 pixels before the fix.
+Final navbar and account controls measured at least 44 by 44 pixels across
+the five widths, with no horizontal overflow. Keyboard, password visibility,
+validation and disabled-state checks passed. These were Chrome viewport
+checks. Physical devices and screen readers remain unverified.
+
+Live browser checks used synthetic accounts, Express, Vite and a fresh
+single-node local replica set. Registration, protected return, guest-only
+pages, profile editing, email and password changes, required fresh login,
+old credential rejection, logout, switching, Back, Forward, reload, expiry,
+revocation and deactivation passed. External media was stubbed. Discovery,
+search, category, trending, collections, player navigation and history remained
+available to guests. The five local collections and a layout sentinel survived
+account transitions. Web storage contained no extra account data and no
+visible cookies were set. Reload required login again.
+
+Controlled Fetch failures covered ordinary denials, 404, throttling, 500,
+malformed success, network loss, offline mode, cancellation and timeout.
+Duplicate form submission sent one request. Uncertain writes were not
+retried. Refresh recovered after a temporary failure and a delayed old
+account read did not overwrite the replacement session. Four new permanent
+tests cover 404, manual verification after an uncertain write with either
+200 or 401, and a delayed rejected write during a newer account's change.
+
+The frontend Node suite passed 169 tests. Backend offline suites passed 55.
+In server/, npm run test:startup:integration passed two and
+npm run test:auth:integration passed nine. Lint retained two existing
+warnings. Production build and Git whitespace checks passed. Two earlier
+browser harness attempts stopped before completing the scenario. The final
+run waited for replica election before checking collections and counted
+signup separately from login and profile retrieval. All five temporary
+MongoDB processes exited with code zero. Test ports were released and
+temporary databases and screenshots retained outside the project.
+
+## Step 9.12 final verification
+
+The checkpoint covers the centralized client, memory-only authentication,
+protected profile, guest-only forms, account updates, mandatory sign-in after
+credential changes, navigation accessibility and local collection safeguards.
+The Step 9.11 live browser evidence applies to the same application files.
+Step 9.12 added root Git exclusions for Vite environment files while keeping
+the public loopback example trackable.
+
+| Suite | Passed |
+| --- | ---: |
+| Frontend Node tests | 169 |
+| Backend offline | 55 |
+| Startup and authentication integration | 2 + 9 |
+| Video integration | 7 |
+| Interaction integration and concurrency | 7 + 6 |
+| Playlist integration and concurrency | 5 + 8 |
+| Total permanent tests | 268 |
+
+The separate Phase 6 concurrency script passed all six checks using a
+temporary loopback HTTP address substituted in memory. The first audit
+setup stopped on a missing synthetic owner before the checks ran. A new
+replica set with both test accounts passed the concurrency script and both
+consistency audits. The playlist audit inspected one populated playlist.
+Neither audit reported findings or changed any of seven collection snapshots.
+All nine temporary MongoDB processes exited with code zero. All 18 allocated
+service ports could be rebound. Data directories and logs were retained.
+
+JavaScript syntax, production build and Git whitespace checks passed.
+Lint retained the unused catch parameter in server/server.js and the Fast
+Refresh export warning in src/context/VideoContext.jsx.
+
+### Deployment considerations
+
+- Reload and local logout discard the in-memory session. Logout does not
+  revoke an already copied token. Expiry is detected on an authenticated
+  request. Uncertain mutations require manual verification before retrying.
+- Set the public VITE_API_BASE_URL at build time to an HTTPS origin ending
+  in /api. Without it guest browsing works but account operations cannot
+  connect. Keep signing keys and database credentials server-side.
+- The existing Express CORS origin is http://localhost:5173. Before hosting,
+  use a suitable same-origin proxy or configure the approved production
+  origin. Verify HTTPS, SPA route fallback, proxy rate limits, private
+  response caching and the target replica set before release.
+- Chrome viewport checks did not cover other browser engines, physical
+  devices or screen readers. External media was stubbed. Real streaming,
+  production load, database failover and deployment remain unverified.

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import videos from "../data/videos";
 import VideoCard from "../components/VideoCard";
@@ -36,11 +36,16 @@ function Explore() {
             params.sort = sortBy;
         }
 
-        setSearchParams(params);
+        // A redundant push on remount discards the browser's Forward entry.
+        const next = new URLSearchParams(params);
+        if (next.toString() !== searchParams.toString()) {
+            setSearchParams(next);
+        }
     }, [
         searchTerm,
         selectedCategory,
         sortBy,
+        searchParams,
         setSearchParams
     ]);
 

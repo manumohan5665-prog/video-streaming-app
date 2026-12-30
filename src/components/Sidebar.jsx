@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
 import { useVideos } from "../context/VideoContext";
 import {
@@ -15,6 +16,10 @@ import {
 } from "lucide-react";
 
 function Sidebar({ isOpen, onClose }) {
+    const sidebar = useRef(null);
+    useEffect(() => {
+        if (isOpen) sidebar.current.querySelector("a")?.focus();
+    }, [isOpen]);
     const {
         favourites,
         watchLater
@@ -30,6 +35,14 @@ function Sidebar({ isOpen, onClose }) {
             )}
 
             <aside
+                ref={sidebar}
+                id="navigation-sidebar"
+                onKeyDown={event => {
+                    if (isOpen && event.key === "Escape") {
+                        onClose();
+                        document.getElementById("navigation-toggle")?.focus();
+                    }
+                }}
                 className={`sidebar ${isOpen ? "sidebar-open" : ""}`}
             >
 
