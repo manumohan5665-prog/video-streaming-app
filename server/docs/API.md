@@ -1,6 +1,6 @@
 # VidTube HTTP API
 
-37 explicit operations at the backend origin (default development origin `http://localhost:5000`). Examples are independent synthetic snapshots. Replace angle-bracket placeholders locally. The example embed ID illustrates syntax only. See [frontend integration](../../docs/FRONTEND_INTEGRATION.md), [deployment notes](READINESS.md) and [test instructions](../tests/README.md).
+39 explicit operations at the backend origin (default development origin `http://localhost:5000`). Examples are independent synthetic snapshots. Replace angle-bracket placeholders locally. The example embed ID illustrates syntax only. See [frontend integration](../../docs/FRONTEND_INTEGRATION.md), [deployment notes](READINESS.md) and [test instructions](../tests/README.md).
 
 ## Reading the examples
 
@@ -20,8 +20,8 @@ Private means `Cache-Control: private, no-store`. All auth routes including sign
 
 - All endpoints can return 500 for unexpected failures. Normal errors use `{"success":false,"message":"Invalid request"}` with a contextual message. Inspect status rather than matching prose. Health also supplies database state on 503. Unmatched API methods and paths return 404 with message `API route not found`. A path that matches an ID route can instead fail ID validation. Malformed path encoding returns 400. CORS preflight is handled separately.
 - Send JSON objects with `Content-Type: application/json`. JSON parsers limit input to 100 KiB. Malformed JSON returns 400, oversized JSON 413 and unsupported parser encodings or charsets 415. Playlist create and edit enforce JSON on supplied bodies after authentication and quota checks. Elsewhere unsupported media types can leave the body undefined and cause 400 for missing fields. These parsers run before most route checks. Omit bodies on bodyless operations. Playlist delete and membership routes do not parse payloads. Personal interaction mutations reject supplied fields, arrays and unparsed nonempty bodies. An empty object is accepted.
-- Every listed quota can return 429. The **read** bucket allows 120/minute and **write** allows 60/minute across playlists and interactions combined. Keys are authenticated account IDs, or guest IP for optional reads. Other quotas are independent. Counters are in memory per process. Respect Retry-After when supplied. A dash means no dedicated endpoint limiter.
-- **Page** accepts optional `page` (1–10000, default 1) and `limit` (1–50, default 12 unless overridden). Use one positive decimal integer per parameter without leading zeros. Invalid or duplicated pagination values return 400. Playlist reads reject unknown query keys. Catalog and collection reads ignore unknown keys. Missing and ineligible rows are excluded from collection totals. Empty and out-of-range pages return 200 with count 0. An empty dataset has totalPages 0 and both navigation flags false. A page beyond a nonempty dataset can still have hasPrevPage true. Count is the current page length.
+- Every listed quota can return 429. The **read** bucket allows 120/minute and **write** allows 60/minute across playlists and interactions combined. Keys are authenticated account IDs, or guest IP for optional reads. Admin video reads share the read bucket. Other quotas are independent. Counters are in memory per process. Respect Retry-After when supplied. A dash means no dedicated endpoint limiter.
+- **Page** accepts optional `page` (1 to 10000, default 1) and `limit` (1–50, default 12 unless overridden). Use one positive decimal integer per parameter without leading zeros. Invalid or duplicated pagination values return 400. Playlist reads reject unknown query keys. Catalog and collection reads ignore unknown keys. Missing and ineligible rows are excluded from collection totals. Empty and out-of-range pages return 200 with count 0. An empty dataset has totalPages 0 and both navigation flags false. A page beyond a nonempty dataset can still have hasPrevPage true. Count is the current page length.
 - **Account input** uses trimmed names of 2–50 characters and trimmed lowercase email addresses with a local part, @ and dotted domain. New passwords require at least eight characters, nonblank, at most 72 UTF-8 bytes. Confirmations are nonblank and capped at 72 bytes. Never put credentials in URLs. Signup, login and password change only use their documented fields. Signup cannot assign admin. JWTs use HS256, expiry and an account version checked on each authenticated request.
 - **Video input** requires title (trimmed 3–150), description (1–5000), creator (1–100), category, duration, thumbnail and videoUrl as nonblank strings on create. Write categories are Education, Music, Comedy, Sports or Travel. Duration accepts minutes and two-digit seconds, or hours, minutes and seconds with one or two hour digits (0–59), two-digit minutes and seconds (00–59). URLs must use HTTPS without embedded credentials and fit 2048 characters. The player URL needs host www.youtube.com or www.youtube-nocookie.com, no non-default port and path `/embed/` followed by 11 letters, digits, underscores or hyphens. Optional uploaded is a parseable date string or null. Optional featured, trending and isPublished are Booleans defaulting to false. Unknown keys, counters, legacyId and ownership fields reject the whole write. Only scalar true publication is public. Public video examples omit optional legacyId when absent.
 - **Playlist input** permits only name (trimmed 2–100), description (up to 500 characters before trimming on POST, after trimming on PATCH) and visibility (private or public). Default description is empty and visibility private. Membership is capped at 100 slots. Read conflicts may return 409 after a bounded retry. Refresh before retrying writes.
@@ -262,6 +262,29 @@ Content-Type: application/json
   "message": "Password changed successfully"
 }
 ```
+
+## Private administrator video reads (2)
+
+Both GET routes require an active administrator and use the shared read quota.
+The server reloads the role for each request. All responses are private, including
+401 and 403 errors. Send no body. These routes never increment views.
+
+### GET /api/admin/videos
+
+Accepts page (1 to 10000, default 1), limit (1 to 50,
+  default 12) and status (all, published or draft, default all). Results sort by
+  createdAt then _id, both descending. The response uses the public catalog
+  envelope with success, count, videos and pagination. Totals reflect the filter.
+
+### GET /api/admin/videos/:id
+
+Accepts no query parameters. A successful response
+  contains success and video. Missing videos return 404.
+
+Invalid, repeated or unknown parameters return 400. Both routes use the public
+video field allowlist and include scalar isPublished values only. A draft has
+isPublished false. Malformed publication flags are excluded and return 404 on
+detail. Public video routes still hide drafts from administrators.
 
 ## Video catalog, views and administration (8)
 

@@ -1,0 +1,245 @@
+.admin-dashboard {
+    --primary: #eb1744;
+    overflow-wrap: anywhere;
+}
+
+.admin-heading,
+.admin-refresh,
+.admin-totals button span,
+.admin-videos a,
+.admin-flags {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.admin-heading {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.admin-note,
+.admin-videos small,
+.admin-counts {
+    color: var(--text-secondary);
+    line-height: 1.5;
+    font-size: 14px;
+}
+
+.admin-totals {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin: 24px 0;
+}
+
+.admin-refresh,
+.admin-totals button {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    min-height: 44px;
+    padding: 10px 16px;
+}
+
+.admin-totals button {
+    padding: 20px;
+    text-align: left;
+}
+
+.admin-totals button[aria-pressed="true"] {
+    border-color: var(--primary);
+    background: #281318;
+}
+
+.admin-totals button[aria-pressed="true"] svg {
+    color: #ff5575;
+}
+
+.admin-totals strong {
+    display: block;
+    font-size: clamp(20px, 2.4vw, 32px);
+    margin-top: 12px;
+}
+
+.admin-refresh:hover,
+.admin-totals button:hover,
+.admin-videos li:hover {
+    background: var(--bg-hover);
+}
+
+.admin-dashboard :focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+}
+
+.admin-videos li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: 20px;
+    padding: 16px 10px;
+    border-top: 1px solid var(--border-primary);
+}
+
+.admin-videos a {
+    min-height: 44px;
+    gap: 14px;
+}
+
+.admin-videos img {
+    width: 112px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+}
+
+.admin-videos img[hidden], .admin-flags:empty {
+    display: none;
+}
+
+.admin-videos small {
+    display: block;
+    margin-top: 5px;
+}
+
+.admin-flags span {
+    border: 1px solid #494949;
+    padding: 4px 8px;
+    border-radius: var(--radius-round);
+    font-size: 12px;
+}
+
+.admin-counts {
+    justify-self: end;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+    .admin-videos li {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .admin-counts {
+        justify-self: start;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-totals {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .admin-totals button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .admin-totals strong {
+        margin: 0;
+        font-size: 16px;
+    }
+
+    .admin-videos img {
+        width: 80px;
+    }
+}
+
+.admin-editor {
+    display: grid;
+    gap: 18px;
+    max-width: 720px;
+    margin: 24px 0;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-editor label {
+    display: grid;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.admin-editor :is(input, select, textarea) {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 12px;
+    font-size: 16px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    resize: vertical;
+}
+
+.admin-editor [role="alert"] {
+    color: #ff899e;
+}
+
+.admin-refresh.admin-primary {
+    background: #c11339;
+    color: white;
+}
+
+.admin-editor :disabled {
+    opacity: .65;
+    cursor: default;
+}
+
+@media (min-width: 641px) and (max-width: 1050px) {
+    .admin-totals {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.admin-refresh.admin-danger {
+    color: #ff899e;
+}
+
+.admin-confirm {
+    margin: auto;
+    width: min(460px, 92vw);
+    padding: 22px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    overflow-wrap: anywhere;
+}
+
+.admin-confirm::backdrop {
+    background: rgb(0 0 0 / 72%);
+}
+
+.admin-confirm p {
+    margin: 14px 0;
+    line-height: 1.5;
+}
+
+.admin-confirm .admin-actions {
+    margin-top: 22px;
+    justify-content: flex-end;
+}
+
+.admin-confirm :disabled {
+    opacity: .65;
+}
+
+@media (max-width: 1360px) {
+    .admin-videos .admin-actions {
+        grid-column: 1 / -1;
+    }
+}

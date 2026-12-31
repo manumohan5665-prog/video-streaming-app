@@ -68,7 +68,18 @@ Respect the existing project architecture.
   unverified.
 - Step 10.10 passed 270 frontend tests, 99 backend tests, Phase 6 concurrency
   and both consistency audits. See docs/FRONTEND_INTEGRATION.md for limits.
-  Await separate approval for the Git checkpoint and for Phase 11.
+  Phase 10 was committed and synchronized at 84d4e28.
+- Phase 11 is complete. Step 11.1 introduced a read-only dashboard at /admin for
+  published videos. Verify the signed-in administrator through auth/me.
+  Public video reads must continue excluding drafts for every caller.
+  Step 11.2 adds GET /api/admin/videos and GET /api/admin/videos/:id.
+  Keep these reads private and enforce the current administrator role.
+  All eight isolated video tests passed. Step 11.3 adds draft creation
+  and metadata editing. Never include publication changes in metadata edits.
+  Step 11.4 confirms publication, unpublication and deletion separately.
+  Keep the private preflight check and never automatically replay a write.
+  Step 11.5 passed isolated lifecycle verification and both audits.
+  Await separate approval for Git operations and Phase 12.
 - Use useApiQuery for reads with stable service functions and explicit access.
   Keep view increments and all other writes outside read hooks.
 - Reuse src/config/api.js, the centralized Fetch client and session-aware useAuth request.

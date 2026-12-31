@@ -11,6 +11,7 @@ const Home = lazy(() => import("./pages/Home"));
 const Signup = lazy(() => import("./pages/Signup"));
 const Login = lazy(() => import("./pages/Login"));
 const Profile = lazy(() => import("./pages/Profile"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const Explore = lazy(() => import("./pages/Explore"));
 const Trending = lazy(() => import("./pages/Trending"));
 const Category = lazy(() => import("./pages/Category"));
@@ -67,6 +68,7 @@ function App() {
           </Route>
           <Route element={<ProtectedRoute fallback={<PageLoader />} />}>
             <Route path="/profile" element={<Profile />} />
+            <Route path="/admin" element={<AdminDashboard />} />
           </Route>
 
           <Route

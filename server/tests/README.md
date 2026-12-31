@@ -11,14 +11,13 @@ Run from `server/` with the installed dependencies and Node.js 24.
 | `npm run test:playlists:offline` | Schema, controllers, middleware, audit fixtures and environment checks | 15 tests pass without MongoDB |
 | `npm run test:playlists:integration` | All eight playlist endpoints, privacy, authentication, validation and quotas | 5 HTTP tests pass |
 | `npm run test:playlists:concurrency` | Races, capacity, visibility, lifecycle cleanup and rollback | 8 tests pass |
-| `npm run test:videos:offline` | Routing, admin validation, projections, publication filters, sorting, pagination, views, parser privacy and refusal checks | 10 tests without MongoDB |
-| `npm run test:videos:integration` | Full application, catalog, detail, roles, rejected writes, concurrent edits, lifecycle and view quota | 7 connected tests |
+| `npm run test:videos:offline` | Routing, admin validation, projections, publication filters, sorting, pagination, views, parser privacy and refusal checks | 11 tests without MongoDB |
+| `npm run test:videos:integration` | Full application, catalog, detail, roles, rejected writes, concurrent edits, lifecycle and view quota | 8 connected tests |
 | `npm run test:interactions:offline` | Routes, parser privacy, validation, indexes, aggregation, ownership, publication changes, transaction sessions and isolation guards | 12 tests without MongoDB |
 | `npm run test:interactions:integration` | All 14 interaction and collection routes, account restrictions, actual indexes, history and quotas | 7 connected tests |
 | `npm run test:interactions:concurrency` | Duplicate writes, conflicting mutations, history clearing, publication and status races and rollback | 6 connected tests |
 
-Step 8.4 retains 96 tests and adds three offline HTTP checks for 99 total
-(55 offline and 44 connected). The fallback tests cover unmatched API
+Step 11.2 adds two video tests for 101 total (56 offline and 45 connected). The fallback tests cover unmatched API
 requests, malformed URL parameters and an injected response error. Expect
 one generic unhandled request log from the injection. See the [API](../docs/API.md)
 and [runtime acceptance plan](../docs/READINESS.md).
@@ -64,6 +63,9 @@ and synthetic accounts. It seeds tied dates, drafts and a malformed publication
 flag. Only scalar true is public. Search is literal. Unknown query keys cannot
 override publication. Invalid supported parameters return 400. Hidden and
 missing videos return 404. Empty pages return 200.
+
+Private admin list and detail tests cover current roles, demotion with the same
+token, draft visibility, pagination, projection and private cache headers.
 
 Admin POST returns 201. PUT and DELETE return 200. Missing or invalid sessions
 return 401 and inactive or non-admin accounts receive 403. Admin responses

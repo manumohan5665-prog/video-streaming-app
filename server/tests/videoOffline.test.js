@@ -175,6 +175,51 @@ test("admin responses and JSON parser failures are private and structured", asyn
     }
 });
 
+test("private video reads enforce current roles, query bounds and projection over HTTP", async t => {
+    const previous = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = require("node:crypto").randomBytes(48).toString("hex");
+    t.after(() => {
+        if (previous === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = previous;
+    });
+    const token = require("jsonwebtoken").sign({
+        id: String(user._id), tokenVersion: 0, role: "admin",
+    }, process.env.JWT_SECRET, { expiresIn: "1m" });
+    const account = { ...user };
+    t.mock.method(require("../models/User"), "findById", () => ({ select: async () => account }));
+    const aggregate = t.mock.method(Video, "aggregate", async () => [{ videos: [], totals: [] }]);
+    const find = t.mock.method(Video.collection, "findOne", async () => null);
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => new Promise(done => server.close(done)));
+    await once(server, "listening");
+    async function read(suffix, status, guest = false) {
+        const res = await fetch("http://127.0.0.1:" + server.address().port + "/api/admin/videos" + suffix, {
+            headers: guest ? {} : { Authorization: "Bearer " + token },
+        });
+        assert.equal(res.status, status, suffix);
+        assert.equal(res.headers.get("cache-control"), "private, no-store");
+        return res.json();
+    }
+    for (const suffix of ["", "/" + id]) await read(suffix, 401, true);
+    for (const suffix of ["?limit=51", "?page=0", "?page=10001", "?limit=1&limit=2",
+        "?status=hidden", "?status=draft&status=all", "?role=admin", "/bad", "/" + id + "?x=1"]) {
+        await read(suffix, 400);
+    }
+    assert.equal((await read("?status=draft&page=3&limit=50", 200)).pagination.totalPages, 0);
+    await read("/" + id, 404);
+    account.role = "user";
+    for (const suffix of ["", "/" + id]) await read(suffix, 403);
+    assert.equal(aggregate.mock.callCount(), 1);
+    assert.equal(find.mock.callCount(), 1);
+    const [match, sort, facet] = aggregate.mock.calls[0].arguments[0];
+    assert.equal(match.$match.isPublished, false);
+    assert.deepEqual(sort.$sort, { createdAt: -1, _id: -1 });
+    const projection = find.mock.calls[0].arguments[1].projection;
+    assert.equal(projection.addedBy, undefined);
+    assert.equal(projection.isPublished, 1);
+    assert.deepEqual(facet.$facet.videos, [{ $skip: 100 }, { $limit: 50 }, { $project: projection }]);
+});
+
 test("connected video suite refuses unconfigured and externally supplied targets", () => {
     for (const env of [{}, { NODE_ENV: "test", VIDTUBE_PLAYLIST_TEST: "local-replica", MONGO_URI: "synthetic" }]) {
         const result = spawnSync(process.execPath, [join(__dirname, "videoIntegration.test.js")], {

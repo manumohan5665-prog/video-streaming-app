@@ -25,7 +25,7 @@ export function formatUploaded(uploaded) {
     return validDate(uploaded) ? calendar.format(new Date(uploaded)) : "Upload date unavailable";
 }
 
-function mediaUrl(value, embed = false) {
+export function mediaUrl(value, embed = false) {
     if (typeof value !== "string" || value.length > 2048 || /[\s\\\p{Cc}]/u.test(value)
         || !/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value) || !URL.canParse(value)) return false;
     const url = new URL(value);
@@ -53,7 +53,12 @@ function metadata(row) {
 }
 
 export function adaptApiVideo(row) {
-    if (!isObjectId(row?._id) || row.isPublished !== true
+    if (row?.isPublished !== true) invalid();
+    return adaptAdminVideo(row);
+}
+
+export function adaptAdminVideo(row) {
+    if (!isObjectId(row?._id) || typeof row.isPublished !== "boolean"
         || (row.legacyId !== undefined && (!Number.isSafeInteger(row.legacyId) || row.legacyId < 1))
         || !isCounter(row.views) || !isCounter(row.likes)
         || typeof row.featured !== "boolean" || typeof row.trending !== "boolean"
@@ -63,7 +68,7 @@ export function adaptApiVideo(row) {
     return {
         source: "api", id: row._id.toLowerCase(), ...metadata(row),
         ...(row.legacyId !== undefined && { legacyId: row.legacyId }),
-        views, likes, uploaded, featured, trending, createdAt, updatedAt, isPublished: true,
+        views, likes, uploaded, featured, trending, createdAt, updatedAt, isPublished: row.isPublished,
     };
 }
 

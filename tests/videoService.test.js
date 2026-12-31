@@ -1,3 +1,4 @@
+import { changeVideoState, adminCatalog, adminVideo, saveMetadata } from "../src/api/adminVideoService.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createApiConfig } from "../src/config/api.js";
@@ -198,4 +199,164 @@ test("uncertain and throttled view submissions are never retried", async () => {
     const limited = fixture({ success: false }, 429);
     await assert.rejects(recordVideoView(limited.request, id), { status: 429 });
     assert.equal(limited.calls.length, 1);
+});
+
+const draft = { ...row, isPublished: false };
+const session = new AbortController().signal;
+
+test("private pages and detail require authentication and preserve draft identity", async () => {
+    const result = await adminCatalog(async (path, options) => {
+        assert.equal(path, "admin/videos");
+        assert.deepEqual(options, { auth: "required", query: { page: 1, limit: 12, status: "draft" }, signal: session });
+        return { ...page, videos: [draft] };
+    }, { page: 1, status: "draft" }, session);
+    const video = await adminVideo(async (path, options) => {
+        assert.equal(path, "admin/videos/" + id);
+        assert.deepEqual(options, { auth: "required", signal: session });
+        return { success: true, video: draft };
+    }, id, session);
+    assert.deepEqual(result.videos, [video]);
+    assert.equal(video.isPublished, false);
+    assert.throws(() => adaptApiVideo(draft), invalid);
+});
+
+test("admin reads reject mismatched IDs, mixed result sets and invalid status", async () => {
+    await assert.rejects(adminVideo(async () => detail, other), invalid);
+    await assert.rejects(adminCatalog(async () => page, { page: 1, status: "draft" }), invalid);
+    await assert.rejects(adminCatalog(assert.fail, { page: 0, status: "draft" }), { kind: "request" });
+    await assert.rejects(adminCatalog(assert.fail, { page: 1, status: "other" }), { kind: "request" });
+});
+
+test("creation forces draft status and excludes protected fields", async () => {
+    const saved = await saveMetadata(async (path, options) => {
+        assert.equal(path, "videos");
+        assert.equal(options.method, "POST");
+        assert.equal(options.auth, "required");
+        assert.equal(options.signal, session);
+        assert.equal(options.body.isPublished, false);
+        assert.equal(options.body.title, row.title);
+        assert.deepEqual(Object.keys(options.body).sort(),
+            ["category", "creator", "description", "duration", "isPublished", "thumbnail", "title", "videoUrl"]);
+        return { success: true, video: { ...draft, addedBy: other } };
+    }, session, null, { ...row, title: " " + row.title });
+    assert.equal("addedBy" in saved, false);
+});
+
+test("edits send only changed metadata and cannot change publication", async () => {
+    const original = adaptApiVideo(row);
+    await saveMetadata(async (path, options) => {
+        assert.equal(path, "videos/" + id);
+        assert.deepEqual(options, { method: "PUT", auth: "required", body: { title: "Edited" }, signal: session });
+        return { success: true, video: { ...row, title: "Edited" } };
+    }, session, original, { ...draft, title: "Edited" });
+    await assert.rejects(saveMetadata(assert.fail, session, original, row), { kind: "validation" });
+});
+
+test("invalid video metadata never reaches the network", async () => {
+    for (const patch of [{ title: "ab" }, { description: " " }, { creator: "a".repeat(101) },
+        { duration: "2:60" }, { category: "All" }, { thumbnail: "http://example.invalid" },
+        { videoUrl: "https://example.invalid/embed/Abc123_XyZ0" }]) {
+        await assert.rejects(saveMetadata(assert.fail, session, null, { ...row, ...patch }), { kind: "validation" });
+    }
+});
+
+test("pending saves block duplicates and reject stale session responses", async () => {
+    const scope = new AbortController();
+    const pending = Promise.withResolvers();
+    const save = saveMetadata(() => pending.promise, scope.signal, null, row);
+    await assert.rejects(saveMetadata(assert.fail, scope.signal, null, row), { kind: "busy" });
+    scope.abort();
+    pending.resolve({ success: true, video: draft });
+    await assert.rejects(save, { name: "AbortError" });
+});
+
+test("uncertain saves do not retry or report false success", async () => {
+    for (const response of [detail, {}, { success: true, video: { ...draft, creator: "Other" } }, null]) {
+        let calls = 0;
+        await assert.rejects(saveMetadata(async () => {
+            calls++;
+            if (!response) throw new Error("timeout");
+            return response;
+        }, session, null, row));
+        assert.equal(calls, 1);
+    }
+});
+
+const published = adaptApiVideo(row);
+const deletion = {
+    success: true, video: { _id: id, title: row.title },
+    deletedInteractions: { likes: 0, favorites: 1, watchLater: 0, history: 2 },
+};
+
+test("publication changes verify the current private record and only send publication status", async () => {
+    for (const action of ["publish", "unpublish"]) {
+        const isPublished = action === "publish";
+        const calls = [];
+        await changeVideoState(async (path, options) => {
+            calls.push([path, options]);
+            return { success: true, video: { ...row, isPublished: options.method ? isPublished : !isPublished } };
+        }, session, { ...published, isPublished: !isPublished }, action);
+        assert.deepEqual(calls, [
+            ["admin/videos/" + id, { auth: "required", signal: session }],
+            ["videos/" + id, { auth: "required", signal: session, method: "PUT", body: { isPublished } }],
+        ]);
+    }
+});
+
+test("deletion uses a bodyless authenticated request and verifies the receipt", async () => {
+    for (const result of [deletion, { ...deletion, video: { ...deletion.video, _id: other } },
+        { ...deletion, deletedInteractions: { ...deletion.deletedInteractions, likes: -1 } }, {}]) {
+        let writes = 0;
+        const operation = changeVideoState(async (path, options) => {
+            if (!options.method) return detail;
+            writes++;
+            assert.equal(path, "videos/" + id);
+            assert.deepEqual(options, { method: "DELETE", auth: "required", signal: session });
+            return result;
+        }, session, published, "delete");
+        if (result === deletion) await operation;
+        else await assert.rejects(operation, invalid);
+        assert.equal(writes, 1);
+    }
+});
+
+test("stale confirmations, invalid actions and failed private reads prevent writes", async () => {
+    for (const action of ["publish", "other"]) {
+        await assert.rejects(changeVideoState(assert.fail, session, published, action), { kind: "validation" });
+    }
+    for (const video of [draft, { ...row, title: "Another video" }, null]) {
+        let calls = 0;
+        await assert.rejects(changeVideoState(async () => {
+            calls++;
+            if (!video) throw new Error("offline");
+            return { success: true, video };
+        }, session, published, "delete"), { kind: video ? "stale" : "preflight" });
+        assert.equal(calls, 1);
+    }
+});
+
+test("failed or uncertain publication changes never retry", async () => {
+    for (const status of [401, 403, 404, 409, 429, 500, null]) {
+        let writes = 0;
+        await assert.rejects(changeVideoState(async (_, options) => {
+            if (!options.method) return detail;
+            writes++;
+            if (status) throw { status };
+            return detail;
+        }, session, published, "unpublish"), status ? { status } : invalid);
+        assert.equal(writes, 1);
+    }
+});
+
+test("lifecycle changes share the metadata lock and stop on session switch", async () => {
+    const scope = new AbortController();
+    const pending = Promise.withResolvers();
+    let calls = 0;
+    const operation = changeVideoState(() => { calls++; return pending.promise; }, scope.signal, published, "delete");
+    await assert.rejects(changeVideoState(assert.fail, scope.signal, published, "delete"), { kind: "busy" });
+    await assert.rejects(saveMetadata(assert.fail, scope.signal, null, row), { kind: "busy" });
+    scope.abort();
+    pending.resolve(detail);
+    await assert.rejects(operation, { name: "AbortError" });
+    assert.equal(calls, 1);
 });

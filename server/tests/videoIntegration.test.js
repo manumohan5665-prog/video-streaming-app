@@ -124,10 +124,44 @@ test("public detail hides unpublished, malformed and missing rows even for admin
     });
 });
 
+test("private catalog pages and detail expose only well-formed videos to current admins", async () => {
+    const list = "admin/videos";
+    const detail = list + "/" + ctx.ids[109];
+    await unchanged(async () => {
+        const all = await expect("GET", list, 200, "admin");
+        assert.equal(all.pagination.totalVideos, 110);
+        assert.equal(all.count, 12);
+        const published = await expect("GET", list + "?status=published&page=2&limit=1", 200, "admin");
+        assert.equal(published.pagination.totalVideos, 109);
+        assertPublic(published.videos[0]);
+        const drafts = await expect("GET", list + "?status=draft", 200, "admin");
+        const { video } = await expect("GET", detail, 200, "admin");
+        assert.equal(video._id, String(ctx.ids[109]));
+        assert.equal(video.isPublished, false);
+        assertPublic({ ...video, isPublished: true });
+        assert.deepEqual(drafts.videos, [video]);
+        assertPublic((await expect("GET", list + "/" + ctx.ids[0], 200, "admin")).video);
+        await expect("GET", list + "/" + ctx.malformed, 404, "admin");
+        await expect("GET", list + "/" + ctx.id(), 404, "admin");
+        await expect("GET", path(ctx.ids[109]), 404, "admin");
+    });
+    const users = mongoose.model("User").collection;
+    const changeRole = role => users.updateOne({ _id: ctx.uid("admin") }, { $set: { role } });
+    await changeRole("user");
+    try {
+        await expect("GET", list, 403, "admin");
+        await expect("GET", detail, 403, "admin");
+    } finally {
+        await changeRole("admin");
+    }
+});
+
 test("every admin operation enforces authentication, role and private error responses", async () => {
     await unchanged(async () => {
         for (const [actor, status] of [[undefined, 401], ["invalid", 401], ["expired", 401],
             ["stale", 401], ["inactive", 403], ["owner", 403]]) {
+            await expect("GET", "admin/videos", status, actor);
+            await expect("GET", "admin/videos/" + ctx.ids[109], status, actor);
             await expect("POST", root, status, actor, validVideo);
             await expect("PUT", path(ctx.ids[0]), status, actor, { title: "Denied" });
             await expect("DELETE", path(ctx.ids[0]), status, actor);

@@ -65,6 +65,7 @@ export const endpoints = {
         profile: "auth/profile",
         changePassword: "auth/change-password",
     },
+    adminVideos: { list: "admin/videos", detail: id => "admin/" + video(id) },
     videos: {
         list: "videos",
         trending: "videos/trending",

@@ -1,12 +1,14 @@
 // Only destinations that can actually send a guest to login belong here.
-// Profile consumes no query parameters. Never copy arbitrary URL data.
+// Never copy arbitrary URL data into a sign-in destination.
 export function safeReturnTo(value) {
+    if (value === "/admin") return value;
     return value === "/profile" || value === "/profile#account" ? value : "/";
 }
 
 export function loginDestination(location, browserPath) {
     if (browserPath !== location.pathname) return null;
     const path = location.pathname.toLowerCase().replace(/\/+$/, "");
+    if (path === "/admin") return path;
     return safeReturnTo(path + (location.hash === "#account" ? location.hash : ""));
 }
 

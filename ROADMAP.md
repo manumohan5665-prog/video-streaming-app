@@ -818,9 +818,49 @@ and layout at 320, 375, 768, 1024 and 1440 px. Use synthetic fixtures and
 fresh local replica sets only after explicit approval for connected work.
 Document external playback separately from iframe rendering.
 
+## Phase 11 — Admin dashboard (complete)
+
+- [x] **11.1 Access and published video overview.** Started from clean main
+  at 84d4e28. The account menu links administrators to /admin. The page
+  checks the current role through GET /api/auth/me before mounting catalog
+  reads. Guests sign in first. Other accounts see an access message.
+  Published, featured and trending totals come from server pagination.
+  Search covers all published videos. The feed counts may overlap.
+  Chrome with mocked responses verified access, role changes, logout,
+  pagination, search, empty results, retry and five viewport widths.
+  All 276 frontend and 55 backend offline tests passed. Lint retained
+  two existing warnings. Build and whitespace checks passed.
+
+### Proposed next steps
+
+- [x] **11.2 Admin video reads.** Implemented GET /api/admin/videos and
+  GET /api/admin/videos/:id with current-role checks, private no-store
+  responses, bounded pagination and explicit field projections. All 276
+  frontend, 56 offline backend and 8 isolated video tests passed. Direct
+  requests confirmed draft access for administrators and denial for guests,
+  ordinary accounts and demoted administrators using the same token.
+  Public reads remained published-only. Both test ports were released.
+- [x] **11.3 Draft management.** Integrated private catalog and detail reads,
+  draft-only creation and partial metadata edits. All 283 frontend tests
+  passed. Mocked Chrome covered draft creation, editing, rejected and
+  uncertain saves, duplicate prevention and editor widths from 320 to 1440 px.
+  Live lifecycle verification remains scheduled for Step 11.5.
+- [x] **11.4 Publication and deletion.** Added confirmation dialogs with
+  playlist and interaction consequences, private snapshot checks and
+  refreshed reads after each outcome. All 288 frontend tests passed.
+  Mocked Chrome covered publish, unpublish, delete, Escape, duplicate
+  clicks, an uncertain 500 response and dialog layout at five widths.
+  Live database verification remains part of Step 11.5.
+- [x] **11.5 Final verification.** Passed 288 frontend and 101 backend
+  tests (56 offline, 45 connected). Verified role enforcement, responsive
+  layouts and keyboard focus. Fixed focus restoration after Escape.
+  Live Chrome verified creation, editing, publication, unpublication,
+  republication and deletion. Both consistency audits passed before
+  unpublishing and after deletion. All eight local replica sets shut
+  down cleanly. See docs/FRONTEND_INTEGRATION.md for verification limits.
+
 ## Proposed Upcoming Phases
 
-- [ ] Phase 11: Admin dashboard
 - [ ] Phase 12: Security, performance and final testing
 - [ ] Phase 13: Production deployment
 - [ ] Phase 14: Documentation and project completion
@@ -841,8 +881,8 @@ Upcoming phases are provisional and require owner approval.
 
 ## Current Checkpoint
 
-Phase 10 is complete. Await separate approval for the Git checkpoint
-and Phase 11. No production deployment was performed.
+Phase 10 was committed and synchronized at 84d4e28. Phase 11 is complete
+and awaits a Git checkpoint. Phase 12 requires separate approval. No deployment was performed.
 
 - Phase 7 is complete. Phase 8 began with the API coverage review above.
 - Step 7.2 passed twice against an isolated local MongoDB database. Both runs

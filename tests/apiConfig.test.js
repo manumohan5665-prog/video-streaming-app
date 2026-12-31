@@ -73,10 +73,10 @@ test("validates both IDs and preserves playlist membership order", () => {
     }
 });
 
-test("configured paths cover the 37 documented operations", () => {
+test("configured paths cover the 39 documented operations", () => {
     const reference = readFileSync(new URL("../server/docs/API.md", import.meta.url), "utf8");
     const operations = [...reference.matchAll(/^### (?:GET|POST|PATCH|PUT|DELETE) (\/\S*)/gm)];
-    assert.equal(operations.length, 37);
+    assert.equal(operations.length, 39);
     const expected = operations.map(([, path]) => path.replace(/:id|:videoId/g, id));
     const actual = new Set([new URL(rootUrl).pathname]);
     for (const group of Object.values(endpoints)) {

@@ -14,6 +14,7 @@ import {
   Star,
   LogIn,
   LogOut,
+  LayoutDashboard,
 } from "lucide-react";
 
 function Navbar({ onMenuClick, sidebarOpen }) {
@@ -203,6 +204,11 @@ function Navbar({ onMenuClick, sidebarOpen }) {
                     </div>
                   </div>
                   <div className="profile-menu-divider" />
+                  {user.role === "admin" && (
+                    <Link to="/admin" className="profile-menu-item" onClick={closeAccountMenu}>
+                      <LayoutDashboard size={18} /> Admin dashboard
+                    </Link>
+                  )}
                   <Link to="/profile" className="profile-menu-item" onClick={closeAccountMenu}>
                     <User size={18} /> My profile
                   </Link>

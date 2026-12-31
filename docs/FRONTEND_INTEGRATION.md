@@ -1,10 +1,52 @@
 # VidTube frontend integration plan
 
-Phases 9 and 10 are complete. The earlier feature map records the starting
+Phases 9 through 11 are complete. The earlier feature map records the starting
 point. See [Phase 10 final verification](#phase-10-final-verification) for
 the current integration and limits.
 
 Step 9.1 rechecked the Phase 8 map at `5273e53` on 2026-12-29. No React files changed. Use the [HTTP reference](../server/docs/API.md) for examples, validation, error statuses and quotas. Paths are relative to `/api`. Account means a current bearer session. For optional auth, guests omit the header entirely.
+
+## Phase 11 dashboard
+
+The /admin page checks the current administrator through auth/me. Published
+and Drafts use private paginated reads. Featured, Trending and search remain
+public and published-only. The editor loads the private detail by ObjectId.
+New videos always start as drafts. Editing sends only changed metadata and
+changes to published videos are immediately public. The server checks each
+operation. Publication and deletion use separate confirmation dialogs.
+Unpublishing removes account playlist entries but keeps likes, favourites,
+Watch Later and history. Republishing does not restore playlist entries.
+Deletion permanently removes the video and those relationships.
+
+Each confirmation triggers a private detail read. Changed metadata or
+publication state stops the operation. This check cannot prevent concurrent
+changes between that read and the write. The dashboard reloads the catalog
+after success or failure without replaying the mutation. After an uncertain
+outcome, verify the current video state before confirming another change.
+
+Form values stay in memory until the editor closes. Rejected saves preserve
+input. If the result is uncertain, copy the text and check the refreshed
+library before submitting again. There is no automatic retry or server
+idempotency key. Concurrent edits to the same field can overwrite each other.
+
+### Step 11.5 verification
+
+All 288 frontend and 101 backend tests passed. The 45 connected tests
+used seven isolated local replica sets. On an eighth, headless Chrome
+used a loopback Vite proxy to Express with synthetic administrator and
+ordinary accounts. A draft stayed hidden until publication. Unpublishing
+removed a playlist entry and retained all four interaction types.
+Republishing left the playlist empty. After adding the entry again,
+deletion removed it and the interactions. Both consistency audits passed
+with populated records and after deletion.
+
+Chrome checked editor and confirmation layouts at 320, 375, 768, 1024
+and 1440 px. Escape initially lost focus. Closing the dialog before DOM
+removal restored focus to the trigger in mocked and live checks. Mocked
+failures covered rejected and uncertain writes. All 21 observed ports
+were released. Database directories and Chrome profiles were retained.
+These checks do not cover physical devices, other browsers, screen readers,
+external playback, production CORS or deployment.
 
 ## Step 9.1 historical structure
 

@@ -8,6 +8,7 @@ const connectDB = require("./config/db");
 
 const authRoutes = require("./routes/authRoutes");
 const videoRoutes = require("./routes/videoRoutes");
+const adminVideoRoutes = require("./routes/adminVideoRoutes");
 const userRoutes = require("./routes/userRoutes");
 const playlistRoutes = require("./routes/playlistRoutes");
 
@@ -39,6 +40,7 @@ app.use("/api/playlists", playlistRoutes);
 
 // Auth handles its own JSON errors and cache policy, including rejected requests.
 app.use("/api/auth", authRoutes);
+app.use("/api/admin/videos", adminVideoRoutes);
 app.use(express.json());
 
 // Video management routes

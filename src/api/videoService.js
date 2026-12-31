@@ -43,7 +43,7 @@ function catalogQuery(options, feed) {
     return query;
 }
 
-export function readPage(data, query, feed) {
+export function readPage(data, query, feed, adapt = adaptApiVideo) {
     if (data?.success !== true || !Array.isArray(data.videos) || data.count !== data.videos.length
         || data.count > query.limit || !data.pagination) invalidResponse();
     const { currentPage, limit, totalVideos, totalPages, hasNextPage, hasPrevPage } = data.pagination;
@@ -53,7 +53,7 @@ export function readPage(data, query, feed) {
         || hasPrevPage !== (totalPages > 0 && currentPage > 1)
         || data.count > Math.max(0, totalVideos - (currentPage - 1) * limit)) invalidResponse();
 
-    const videos = data.videos.map(adaptApiVideo);
+    const videos = data.videos.map(adapt);
     if (new Set(videos.map(video => video.id)).size !== videos.length
         || videos.some(video => (feed && !video[feed]) || (query.category && video.category !== query.category))) {
         invalidResponse();
