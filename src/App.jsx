@@ -17,6 +17,7 @@ const Category = lazy(() => import("./pages/Category"));
 const Video = lazy(() => import("./pages/Video"));
 const WatchLater = lazy(() => import("./pages/WatchLater"));
 const Favourites = lazy(() => import("./pages/Favourites"));
+const Library = lazy(() => import("./pages/Library"));
 const Playlists = lazy(() => import("./pages/Playlists"));
 const PlaylistDetails = lazy(() => import("./pages/PlaylistDetails"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -87,6 +88,8 @@ function App() {
             element={<Video />}
           />
 
+          <Route path="/likes" element={<Library kind="likes" />} />
+          <Route path="/history" element={<Library kind="history" />} />
           <Route
             path="/watch-later"
             element={<WatchLater />}
@@ -97,6 +100,7 @@ function App() {
             element={<Favourites />}
           />
 
+          <Route path="/playlists/public" element={<Playlists discover />} />
           <Route
             path="/playlists/:id"
             element={<PlaylistDetails />}

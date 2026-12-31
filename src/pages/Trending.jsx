@@ -1,11 +1,13 @@
-import { Link } from "react-router-dom";
-import videos from "../data/videos";
+import { Link, useSearchParams } from "react-router-dom";
+import useCatalog from "../hooks/useCatalog";
+import { displayUploaded, displayViews, readPage } from "../utils/catalog";
+import CatalogResults from "../components/CatalogResults";
 import { Flame, Play } from "lucide-react";
 
 function Trending() {
-    const trendingVideos = videos.filter(
-        (video) => video.trending
-    );
+    const [params] = useSearchParams();
+    const result = useCatalog("trending", { page: readPage(params) });
+    const offset = (readPage(params) - 1) * (result.data?.pagination.limit ?? 0);
 
     return (
         <main className="page-content">
@@ -36,88 +38,68 @@ function Trending() {
                     </div>
 
                     <span className="trending-count">
-                        {trendingVideos.length} videos
+                        {result.data && result.data.pagination.totalVideos + " videos"}
                     </span>
                 </div>
 
-                {trendingVideos.length > 0 ? (
-                    <div className="trending-grid">
-                        {trendingVideos.map((video, index) => (
-                            <article
-                                key={video.id}
-                                className={`trending-card ${index === 0 ? "trending-card-featured" : ""
-                                    }`}
-                            >
-                                <Link
-                                    to={`/video/${video.id}`}
-                                    className="trending-thumbnail"
+                <CatalogResults result={result} label="trending videos">
+                    {trendingVideos => (
+                        <div className="trending-grid">
+                            {trendingVideos.map((video, index) => (
+                                <article
+                                    key={video.id}
+                                    className={`trending-card ${index === 0 ? "trending-card-featured" : ""
+                                        }`}
                                 >
-                                    <span className="trending-rank">
-                                        #{index + 1}
-                                    </span>
-
-                                    <img
-                                        src={video.thumbnail}
-                                        alt={video.title}
-                                        loading="lazy"
-                                        decoding="async"
-                                    />
-
-                                    <span className="video-duration">
-                                        {video.duration}
-                                    </span>
-
-                                    <span className="trending-play">
-                                        <Play size={18} fill="currentColor" strokeWidth={0} />
-                                    </span>
-                                </Link>
-
-                                <div className="trending-card-info">
-                                    <span className="trending-position">
-                                        TRENDING #{index + 1}
-                                    </span>
-
                                     <Link
                                         to={`/video/${video.id}`}
-                                        className="trending-title"
+                                        className="trending-thumbnail"
                                     >
-                                        {video.title}
+                                        <span className="trending-rank">
+                                            #{offset + index + 1}
+                                        </span>
+
+                                        <img
+                                            src={video.thumbnail}
+                                            alt={video.title}
+                                            loading="lazy"
+                                            decoding="async"
+                                        />
+
+                                        <span className="video-duration">
+                                            {video.duration}
+                                        </span>
+
+                                        <span className="trending-play">
+                                            <Play size={18} fill="currentColor" strokeWidth={0} />
+                                        </span>
                                     </Link>
 
-                                    <p className="trending-creator">
-                                        {video.creator}
-                                    </p>
+                                    <div className="trending-card-info">
+                                        <span className="trending-position">
+                                            TRENDING #{offset + index + 1}
+                                        </span>
 
-                                    <p className="trending-meta">
-                                        {video.views} views • {video.uploaded}
-                                    </p>
-                                </div>
-                            </article>
-                        ))}
-                    </div>
-                ) : (
-                    <div className="empty-state">
-                        <div className="empty-icon">
-                            <Flame size={18} fill="currentColor" strokeWidth={2} />
+                                        <Link
+                                            to={`/video/${video.id}`}
+                                            className="trending-title"
+                                        >
+                                            {video.title}
+                                        </Link>
+
+                                        <p className="trending-creator">
+                                            {video.creator}
+                                        </p>
+
+                                        <p className="trending-meta">
+                                            {displayViews(video)} views • {displayUploaded(video)}
+                                        </p>
+                                    </div>
+                                </article>
+                            ))}
                         </div>
-
-                        <h3>
-                            No trending videos
-                        </h3>
-
-                        <p>
-                            There are no trending videos right now.
-                        </p>
-
-                        <Link
-                            to="/explore"
-                            className="empty-state-button"
-                        >
-                            Explore Videos
-                        </Link>
-                    </div>
-                )}
-
+                    )}
+                </CatalogResults>
             </section>
 
         </main>

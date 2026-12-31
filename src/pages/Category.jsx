@@ -1,6 +1,7 @@
-import { Link, useParams } from "react-router-dom";
-import VideoCard from "../components/VideoCard";
-import videos from "../data/videos";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import CatalogResults from "../components/CatalogResults";
+import useCatalog from "../hooks/useCatalog";
+import { readPage } from "../utils/catalog";
 import {
     GraduationCap,
     Music,
@@ -48,12 +49,11 @@ function Category() {
 
     const categoryKey = category?.toLowerCase();
 
-    const currentCategory = categoryInfo[categoryKey];
-
-    const categoryVideos = videos.filter(
-        (video) =>
-            video.category.toLowerCase() === categoryKey
-    );
+    const currentCategory = Object.hasOwn(categoryInfo, categoryKey) ? categoryInfo[categoryKey] : null;
+    const [params] = useSearchParams();
+    const result = useCatalog("list", currentCategory ? {
+        category: currentCategory.name, page: readPage(params),
+    } : null);
 
     if (!currentCategory) {
         return (
@@ -128,53 +128,13 @@ function Category() {
                     </div>
 
                     <span className="category-video-count">
-                        {categoryVideos.length} videos
+                        {result.data && result.data.pagination.totalVideos + " videos"}
                     </span>
 
                 </div>
 
 
-                {categoryVideos.length > 0 ? (
-
-                    <div className="video-grid">
-
-                        {categoryVideos.map((video) => (
-                            <VideoCard
-                                key={video.id}
-                                video={video}
-                            />
-                        ))}
-
-                    </div>
-
-                ) : (
-
-                    <div className="empty-state">
-
-                        <div className="empty-icon">
-                            {currentCategory.icon}
-                        </div>
-
-                        <h3>
-                            No videos yet
-                        </h3>
-
-                        <p>
-                            There aren't any videos in this category yet.
-                        </p>
-
-                        <Link
-                            to="/explore"
-                            className="empty-state-button"
-                        >
-                            Explore Videos
-                        </Link>
-
-
-                    </div>
-
-                )}
-
+                <CatalogResults result={result} label="category videos" />
             </section>
 
         </main>

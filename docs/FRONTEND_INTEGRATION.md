@@ -1,8 +1,8 @@
 # VidTube frontend integration plan
 
-Phase 9 is complete. Authentication and account management use the backend.
-The earlier feature map records the starting point. See [final verification](#step-912-final-verification)
-for current limitations. Public videos and guest collections still use local data.
+Phases 9 and 10 are complete. The earlier feature map records the starting
+point. See [Phase 10 final verification](#phase-10-final-verification) for
+the current integration and limits.
 
 Step 9.1 rechecked the Phase 8 map at `5273e53` on 2026-12-29. No React files changed. Use the [HTTP reference](../server/docs/API.md) for examples, validation, error statuses and quotas. Paths are relative to `/api`. Account means a current bearer session. For optional auth, guests omit the header entirely.
 
@@ -873,3 +873,56 @@ Refresh export warning in src/context/VideoContext.jsx.
 - Chrome viewport checks did not cover other browser engines, physical
   devices or screen readers. External media was stubbed. Real streaming,
   production load, database failover and deployment remain unverified.
+
+## Phase 10 final verification
+
+The configured catalog uses the centralized Fetch client. An absent API base
+selects static guest browsing. A failed API request never substitutes local
+records. Numeric links and guest collections remain local. Guest playlists can
+also reference public API videos. Signing in does not upload guest data.
+Account collections and playlist membership use session-scoped requests.
+Public visibility gives a reader access to visible items. Only owners can edit.
+
+The first YouTube PLAYING event per API navigation triggers a public view
+and, for a signed-in viewer, a separate history write. Guest history remains
+in browser storage. Playback does not retry an uncertain increment. Playlist
+membership conflicts refresh the selected list. Metadata preflight checks
+cannot close the interval between reading and writing without server support
+for a client version.
+
+### Step 10.10 results
+
+- All 270 frontend tests and all 99 backend tests passed. The backend total
+  includes 55 offline and 44 connected tests across seven fresh replica sets.
+  Startup passed 2 connected tests, authentication 9, video 7, interactions
+  13 and playlists 13. Run connected files separately as described in
+  [the backend test guide](../server/tests/README.md).
+- A separate replica set with synthetic records passed the standalone
+  Phase 6 concurrency script. The interaction audit reported zero findings.
+  The playlist audit inspected one populated playlist with zero violations
+  or warnings. These checks are additional to the 369 permanent tests.
+- Live Chrome verified login through a protected route, return to profile,
+  guest restoration, account isolation, interactions, history, private
+  playlist access and logout. A simulated player produced one view and one
+  personal watch despite repeated PLAYING callbacks.
+- Mocked Chrome checked 16 page states at 320, 375, 768, 1024 and 1440 CSS
+  pixels. No horizontal overflow was detected. Checks covered offline
+  recovery, HTTP failures, a lost mutation response, account replacement,
+  keyboard focus and Escape. Two guest playlist fields received accessible
+  names. The repeated control check found no remaining unnamed controls in
+  the sample. The smallest sampled mobile control dimension was 42 CSS pixels.
+- All eight MongoDB processes exited successfully. No listeners remained
+  on the 18 allocated ports. Temporary databases and evidence were retained.
+- Syntax checks covered 103 JavaScript files. The production build and
+  Git whitespace checks passed. Lint retained the unused catch parameter
+  in server/server.js and the Fast Refresh warning in VideoContext.jsx.
+
+### Release limits
+
+Static and synthetic HTTPS production builds passed without contacting a
+production API. Configure VITE_API_BASE_URL and the deployment origin as
+described above. The development CORS origin remains localhost on port 5173.
+Authentication remains memory-only. Reload requires a new login. Browser
+tests used headless Chrome and simulated external media. Real YouTube playback,
+physical devices, assistive technology, other engines, production load,
+failover and deployment have not been verified.

@@ -3,8 +3,17 @@ import { Link } from "react-router-dom";
 import { useVideos } from "../context/VideoContext";
 import EmptyState from "../components/EmptyState";
 import { Folder, Play } from "lucide-react";
+import { useAuth } from "../hooks/useAuth";
+import { AccountPlaylists } from "../components/AccountPlaylists";
+import { apiCatalog } from "../hooks/useCatalog";
 
-function Playlists() {
+function Playlists({ discover = false }) {
+    const { user } = useAuth();
+    if (discover) return <AccountPlaylists discover />;
+    return user ? <AccountPlaylists key={user.id} /> : <GuestPlaylists />;
+}
+
+function GuestPlaylists() {
     const {
         playlists,
         createPlaylist,
@@ -37,6 +46,7 @@ function Playlists() {
                 <p>
                     Create and organize your favourite videos.
                 </p>
+                {apiCatalog && <Link className="playlist-back-link" to="/playlists/public">Explore public playlists</Link>}
             </div>
 
             {/* Create Playlist */}
@@ -49,6 +59,7 @@ function Playlists() {
                 >
                     <input
                         type="text"
+                        aria-label="Playlist name"
                         placeholder="Playlist name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
@@ -56,6 +67,7 @@ function Playlists() {
 
                     <input
                         type="text"
+                        aria-label="Description (optional)"
                         placeholder="Description (optional)"
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
@@ -115,9 +127,11 @@ function Playlists() {
 
                                     <button
                                         className="playlist-delete-button"
-                                        onClick={() =>
-                                            deletePlaylist(playlist.id)
-                                        }
+                                        onClick={() => {
+                                            if (window.confirm("Delete this guest playlist from this browser?")) {
+                                                deletePlaylist(playlist.id);
+                                            }
+                                        }}
                                     >
                                         Delete
                                     </button>

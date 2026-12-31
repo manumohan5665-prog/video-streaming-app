@@ -1,9 +1,12 @@
+import { displayUploaded, displayViews } from "../utils/catalog";
 import { Link } from "react-router-dom";
 import { memo } from "react";
 import { Play } from "lucide-react";
 
-function VideoCard({ video, priority = false }) {
+function VideoCard({ video, priority = false, playlistId }) {
+    const target = "/video/" + video.id + (playlistId ? "?playlist=" + encodeURIComponent(playlistId) : "");
     const handleImageError = (e) => {
+        if (e.currentTarget.src.startsWith("https://placehold.co/")) return;
         e.currentTarget.src =
             "https://placehold.co/640x360/181818/ffffff?text=Streamly";
     };
@@ -12,7 +15,7 @@ function VideoCard({ video, priority = false }) {
 
             {/* Thumbnail */}
 
-            <Link to={`/video/${video.id}`} className="thumbnail-wrapper">
+            <Link to={target} className="thumbnail-wrapper">
 
                 <img
                     src={video.thumbnail}
@@ -48,7 +51,7 @@ function VideoCard({ video, priority = false }) {
                 <div className="video-details">
 
                     <Link
-                        to={`/video/${video.id}`}
+                        to={target}
                         className="video-title"
                     >
                         {video.title}
@@ -59,7 +62,7 @@ function VideoCard({ video, priority = false }) {
                     </p>
 
                     <p className="video-meta">
-                        {video.views} views • {video.uploaded}
+                        {displayViews(video)} views • {displayUploaded(video)}
                     </p>
 
                 </div>

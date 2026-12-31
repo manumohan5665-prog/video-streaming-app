@@ -125,6 +125,7 @@ export function createAuthSession({ fetchImpl, getConfig } = {}) {
 
     return {
         getSnapshot: () => state,
+        getSessionSignal: () => lifetime.signal,
         subscribe(listener) {
             listeners.add(listener);
             return () => listeners.delete(listener);

@@ -2,9 +2,11 @@ import {
     createContext,
     useCallback,
     useContext,
+    useMemo,
     useRef,
 } from "react";
 import useLocalStorage from "../hooks/useLocalStorage";
+import { rememberVideo, toggleId, videoReference } from "../utils/guestVideos";
 
 const VideoContext = createContext();
 
@@ -14,56 +16,37 @@ export function VideoProvider({ children }) {
     // FAVOURITES
     // -------------------------
 
-    const [favourites, setFavourites] = useLocalStorage(
-        "streamly-favourites",
-        []
-    );
+    const [favourites, setFavourites] = useLocalStorage("streamly-favourites");
 
     const toggleFavourite = useCallback((videoId) => {
-        const id = Number(videoId);
-
-        setFavourites((current) =>
-            current.includes(id)
-                ? current.filter((item) => item !== id)
-                : [...current, id]
-        );
+        const ref = videoReference(videoId);
+        if (ref) setFavourites(current => toggleId(current, ref.id));
     }, [setFavourites]);
 
     const isFavourite = (videoId) => {
-        return favourites.includes(Number(videoId));
+        return favourites.includes(videoReference(videoId)?.id);
     };
 
     // -------------------------
     // WATCH LATER
     // -------------------------
 
-    const [watchLater, setWatchLater] = useLocalStorage(
-        "streamly-watch-later",
-        []
-    );
+    const [watchLater, setWatchLater] = useLocalStorage("streamly-watch-later");
 
     const toggleWatchLater = (videoId) => {
-        const id = Number(videoId);
-
-        setWatchLater((current) =>
-            current.includes(id)
-                ? current.filter((item) => item !== id)
-                : [...current, id]
-        );
+        const ref = videoReference(videoId);
+        if (ref) setWatchLater(current => toggleId(current, ref.id));
     };
 
     const isWatchLater = (videoId) => {
-        return watchLater.includes(Number(videoId));
+        return watchLater.includes(videoReference(videoId)?.id);
     };
 
     // -------------------------
     // PLAYLISTS
     // -------------------------
 
-    const [playlists, setPlaylists] = useLocalStorage(
-        "streamly-playlists",
-        []
-    );
+    const [playlists, setPlaylists] = useLocalStorage("streamly-playlists");
 
     const lastPlaylistId = useRef(0);
 
@@ -89,7 +72,9 @@ export function VideoProvider({ children }) {
     };
 
     const addToPlaylist = (playlistId, videoId) => {
-        const id = Number(videoId);
+        const ref = videoReference(videoId);
+        if (!ref) return;
+        const { id } = ref;
 
         setPlaylists((current) =>
             current.map((playlist) => {
@@ -110,7 +95,9 @@ export function VideoProvider({ children }) {
     };
 
     const removeFromPlaylist = (playlistId, videoId) => {
-        const id = Number(videoId);
+        const ref = videoReference(videoId);
+        if (!ref) return;
+        const { id } = ref;
 
         setPlaylists((current) =>
             current.map((playlist) => {
@@ -132,39 +119,26 @@ export function VideoProvider({ children }) {
     // LIKED VIDEOS
     // -------------------------
 
-    const [likedVideos, setLikedVideos] = useLocalStorage(
-        "streamly-liked-videos",
-        []
-    );
+    const [likedVideos, setLikedVideos] = useLocalStorage("streamly-liked-videos");
 
     const toggleLike = (videoId) => {
-        const id = Number(videoId);
-
-        setLikedVideos((current) =>
-            current.includes(id)
-                ? current.filter((item) => item !== id)
-                : [...current, id]
-        );
+        const ref = videoReference(videoId);
+        if (ref) setLikedVideos(current => toggleId(current, ref.id));
     };
 
     const isLiked = (videoId) => {
-        return likedVideos.includes(Number(videoId));
+        return likedVideos.includes(videoReference(videoId)?.id);
     };
 
     // -------------------------
     // RECENT WATCH HISTORY
     // -------------------------
-    const [recentlyWatched, setRecentlyWatched] = useLocalStorage(
-        "streamly-recently-watched",
-        []
-    );
+    const [recentlyWatched, setRecentlyWatched] = useLocalStorage("streamly-recently-watched");
+    const visibleHistory = useMemo(() => recentlyWatched.slice(0, 6), [recentlyWatched]);
 
     const addToRecentlyWatched = useCallback((videoId) => {
-        const id = Number(videoId);
-
-        setRecentlyWatched((current) =>
-            current[0] === id ? current : [id, ...current.filter((item) => item !== id)].slice(0, 6)
-        );
+        const ref = videoReference(videoId);
+        if (ref) setRecentlyWatched(current => rememberVideo(current, ref.id));
     }, [setRecentlyWatched]);
 
     // -------------------------
@@ -197,7 +171,9 @@ export function VideoProvider({ children }) {
                 toggleLike,
                 isLiked,
 
-                recentlyWatched,
+                recentlyWatched: visibleHistory,
+                guestHistory: recentlyWatched,
+                removeRecent: id => setRecentlyWatched(current => current.filter(item => item !== id)),
                 addToRecentlyWatched,
                 clearRecentlyWatched,
             }}

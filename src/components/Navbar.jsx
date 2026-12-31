@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { exploreParams } from "../utils/catalog";
 import { useAuth } from "../hooks/useAuth";
 import {
   Menu,
@@ -22,7 +23,8 @@ function Navbar({ onMenuClick, sidebarOpen }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState("");
+  const location = useLocation();
+  const searchTerm = location.pathname === "/explore" ? new URLSearchParams(location.search).get("search") : "";
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -54,14 +56,8 @@ function Navbar({ onMenuClick, sidebarOpen }) {
   const handleSearch = (e) => {
     e.preventDefault();
 
-    const query = searchTerm.trim();
-
-    if (!query) {
-      navigate("/explore");
-      return;
-    }
-
-    navigate(`/explore?search=${encodeURIComponent(query)}`);
+    const search = new FormData(e.currentTarget).get("search");
+    navigate({ pathname: "/explore", search: exploreParams({ search }).toString() });
   };
 
   return (
@@ -99,8 +95,10 @@ function Navbar({ onMenuClick, sidebarOpen }) {
           type="text"
           aria-label="Search videos"
           placeholder="Search videos..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          name="search"
+          maxLength={100}
+          key={location.key}
+          defaultValue={searchTerm ?? ""}
         />
 
         <button type="submit" aria-label="Search">

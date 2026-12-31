@@ -1,11 +1,15 @@
 import { useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
 import { useVideos } from "../context/VideoContext";
+import useCollection from "../hooks/useCollection";
+import { useAuth } from "../hooks/useAuth";
 import {
     Home,
     Compass,
     Flame,
     Heart,
+    History,
+    ThumbsUp,
     Clock,
     ListVideo,
     GraduationCap,
@@ -15,6 +19,13 @@ import {
     Plane,
 } from "lucide-react";
 
+function Total({ kind, local }) {
+    const { isAuthenticated } = useAuth();
+    const result = useCollection(kind, 1, 1);
+    const total = isAuthenticated ? result.data?.pagination.totalVideos : local;
+    return total > 0 ? <span className="sidebar-count">{total}</span> : null;
+}
+
 function Sidebar({ isOpen, onClose }) {
     const sidebar = useRef(null);
     useEffect(() => {
@@ -22,6 +33,8 @@ function Sidebar({ isOpen, onClose }) {
     }, [isOpen]);
     const {
         favourites,
+        likedVideos,
+        guestHistory,
         watchLater
     } = useVideos();
 
@@ -92,11 +105,7 @@ function Sidebar({ isOpen, onClose }) {
                         <span><Heart size={19} strokeWidth={2} /></span>
                         <span>Favourites</span>
 
-                        {favourites.length > 0 && (
-                            <span className="sidebar-count">
-                                {favourites.length}
-                            </span>
-                        )}
+                        <Total kind="favorites" local={favourites.length} />
                     </NavLink>
 
                     <NavLink
@@ -107,11 +116,19 @@ function Sidebar({ isOpen, onClose }) {
                         <span><Clock size={19} strokeWidth={2} /></span>
                         <span>Watch Later</span>
 
-                        {watchLater.length > 0 && (
-                            <span className="sidebar-count">
-                                {watchLater.length}
-                            </span>
-                        )}
+                        <Total kind="watchLater" local={watchLater.length} />
+                    </NavLink>
+
+                    <NavLink to="/likes" className="sidebar-link" onClick={onClose}>
+                        <span><ThumbsUp size={19} strokeWidth={2} /></span>
+                        <span>Liked videos</span>
+                        <Total kind="likes" local={likedVideos.length} />
+                    </NavLink>
+
+                    <NavLink to="/history" className="sidebar-link" onClick={onClose}>
+                        <span><History size={19} strokeWidth={2} /></span>
+                        <span>History</span>
+                        <Total kind="history" local={guestHistory.length} />
                     </NavLink>
 
                     <NavLink

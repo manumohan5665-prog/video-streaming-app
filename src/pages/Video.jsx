@@ -1,11 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
     Link,
     useParams,
     useSearchParams, useNavigate
 } from "react-router-dom";
 
+import { getVideo } from "../api/videoService";
+import ApiPlayer from "../components/ApiPlayer";
+import AccountInteractions from "../components/AccountInteractions";
+import useApiQuery from "../hooks/useApiQuery";
+import useCatalog, { apiCatalog } from "../hooks/useCatalog";
+import { useAuth } from "../hooks/useAuth";
+import { displayUploaded, displayViews } from "../utils/catalog";
+import CatalogResults from "../components/CatalogResults";
 import videos from "../data/videos";
+import { playbackRoute, shareVideoUrl } from "../utils/playback";
+import { PlaylistChooser } from "../components/PlaylistVideos";
+import usePlaylist from "../hooks/usePlaylist";
+import { queuePosition } from "../utils/playlistQueue";
 import VideoCard from "../components/VideoCard";
 import { useVideos } from "../context/VideoContext";
 import {
@@ -24,7 +36,24 @@ import {
 function Video() {
     const { id } = useParams();
 
-    const video = videos.find((item) => item.id === Number(id));
+    const { apiId, localId, unconfigured } = playbackRoute(id, apiCatalog);
+    const detail = useApiQuery(getVideo, apiId, "public");
+    const video = apiId ? detail.data : videos.find(item => item.id === localId);
+
+    if (detail.status === "loading") {
+        return <main className="page-content"><p role="status">Loading video...</p></main>;
+    }
+    if (detail.status === "error" && ![400, 404].includes(detail.error.status)) {
+        return (
+            <main className="page-content">
+                <div className="catalog-error" role="alert">
+                    <p>{detail.error.status === 429 ? "Too many requests. Try again later." : "Could not load this video."}</p>
+                    <button onClick={detail.retry}>Try again</button>
+                    <Link to="/explore">Back to Explore</Link>
+                </div>
+            </main>
+        );
+    }
 
     if (!video) {
         return (
@@ -41,7 +70,7 @@ function Video() {
                     </h2>
 
                     <p>
-                        The video you're looking for doesn't exist.
+                        {unconfigured ? "The video API is not configured." : "This video is unavailable."}
                     </p>
 
                     <Link
@@ -65,7 +94,11 @@ function VideoPlayer({ video }) {
 
     const navigate = useNavigate();
 
+    const remote = video.source === "api";
+    const { isAuthenticated, user } = useAuth();
+    const guestControls = !remote || !isAuthenticated;
     const playlistId = searchParams.get("playlist");
+    const queue = usePlaylist(playlistId);
 
     const {
         toggleFavourite,
@@ -80,45 +113,26 @@ function VideoPlayer({ video }) {
         addToRecentlyWatched,
     } = useVideos();
 
+    const rememberStaticVisit = useEffectEvent(() => {
+        if (!isAuthenticated) addToRecentlyWatched(video.id);
+    });
+
     useEffect(() => {
-        addToRecentlyWatched(video.id);
-    }, [video.id, addToRecentlyWatched]);
+        if (!remote) rememberStaticVisit();
+    }, [video.id, remote]);
 
     useEffect(() => {
         window.scrollTo(0, 0);
     }, [video.id]);
 
-    const currentPlaylist = playlists.find(
-        (playlist) => String(playlist.id) === playlistId
-    );
-
-    const playlistVideos = currentPlaylist
-        ? currentPlaylist.videoIds
-            .map((videoId) =>
-                videos.find(
-                    (item) => Number(item.id) === Number(videoId)
-                )
-            )
-            .filter(Boolean)
-        : [];
-
-    const currentIndex = playlistVideos.findIndex(
-        (item) => item.id === video?.id
-    );
-
-    const previousVideo =
-        currentIndex > 0
-            ? playlistVideos[currentIndex - 1]
-            : null;
-
-    const nextVideo =
-        currentIndex >= 0 &&
-            currentIndex < playlistVideos.length - 1
-            ? playlistVideos[currentIndex + 1]
-            : null;
+    const currentPlaylist = queue.data;
+    const playlistVideos = currentPlaylist?.videos ?? [];
+    const position = queuePosition(playlistVideos, video.id);
+    const previousVideo = position?.previous;
+    const nextVideo = position?.next;
 
     const handleShare = async () => {
-        const shareUrl = window.location.href;
+        const shareUrl = shareVideoUrl(window.location.origin, video.id);
 
         try {
             if (navigator.share) {
@@ -134,18 +148,14 @@ function VideoPlayer({ video }) {
             }
         } catch (error) {
             if (error.name !== "AbortError") {
-                console.error("Share failed:", error);
+                alert("Unable to share this video.");
             }
         }
     };
 
     const [playerLoading, setPlayerLoading] = useState(true);
     const [playerError, setPlayerError] = useState(false);
-
-    const recommendedVideos = useMemo(
-        () => videos.filter(item => item.id !== video.id),
-        [video]
-    );
+    const [views, setViews] = useState(video.views);
 
     const [showPlaylistMenu, setShowPlaylistMenu] = useState(false);
 
@@ -156,7 +166,21 @@ function VideoPlayer({ video }) {
 
             {/* Video Player */}
 
-            {currentPlaylist && playlistVideos.length > 0 && (
+            {queue.status === "loading" && <p role="status">Loading playlist...</p>}
+            {queue.status === "error" && (
+                <div className="catalog-error" role="alert">
+                    Playlist unavailable. <button onClick={queue.retry}>Retry</button>
+                </div>
+            )}
+            {currentPlaylist?.interrupted && (
+                <div className="catalog-error" role="alert">
+                    Some saved videos could not load. <button onClick={queue.retry}>Retry</button>
+                </div>
+            )}
+            {currentPlaylist && !position && (
+                <p role="status">This video is outside the current playlist. <Link to={"/playlists/" + currentPlaylist.id}>Open playlist</Link></p>
+            )}
+            {position && (
                 <div className="playlist-player-bar">
                     <div className="playlist-player-info">
                         <span>PLAYING FROM</span>
@@ -180,7 +204,7 @@ function VideoPlayer({ video }) {
                         </button>
 
                         <span>
-                            {currentIndex + 1} / {playlistVideos.length}
+                            {position.index + 1} / {playlistVideos.length}
                         </span>
 
                         <button
@@ -231,6 +255,8 @@ function VideoPlayer({ video }) {
                             Try Again
                         </button>
                     </div>
+                ) : remote ? (
+                    <ApiPlayer video={video} setViews={setViews} setLoading={setPlayerLoading} setError={setPlayerError} />
                 ) : (
                     <iframe
                         src={video.videoUrl}
@@ -266,139 +292,114 @@ function VideoPlayer({ video }) {
                         </strong>
 
                         <p>
-                            {video.views} views • {video.uploaded}
+                            {displayViews({ ...video, views })} views • {displayUploaded(video)}
                         </p>
 
                     </div>
 
 
                     <div className="video-actions">
+                        {!guestControls && <AccountInteractions id={video.id} />}
+                        {!guestControls && <PlaylistChooser key={user.id} videoId={video.id}
+                            queue={{ ...queue, id: playlistId?.toLowerCase() }} />}
+                        {guestControls && (
+                            <>
+                                {[
+                                    ["Like", ThumbsUp, isLiked, toggleLike],
+                                    ["Favourite", Heart, isFavourite, toggleFavourite],
+                                    ["Watch later", Bookmark, isWatchLater, toggleWatchLater],
+                                ].map(([label, Icon, selected, toggle]) => {
+                                    const active = selected(video.id);
+                                    return (
+                                        <button
+                                            key={label}
+                                            type="button"
+                                            aria-label={label}
+                                            aria-pressed={active}
+                                            className={active ? "video-action-button active" : "video-action-button"}
+                                            onClick={() => toggle(video.id)}
+                                        >
+                                            <Icon size={18} fill={active ? "currentColor" : "none"} strokeWidth={2} />
+                                        </button>
+                                    );
+                                })}
 
-                        <button
-                            type="button"
-                            className={
-                                isLiked(video.id)
-                                    ? "video-action-button active"
-                                    : "video-action-button"
-                            }
-                            onClick={() => toggleLike(video.id)}
-                        >
-                            {isLiked(video.id) ? <ThumbsUp
-                                size={18}
-                                fill={isLiked(video.id) ? "currentColor" : "none"}
-                                strokeWidth={2}
-                            /> : <ThumbsUp
-                                size={18}
-                                fill={isLiked(video.id) ? "currentColor" : "none"}
-                                strokeWidth={2}
-                            />}
-                        </button>
+                                {/* PLAYLIST */}
+                                {!isAuthenticated && <div className="playlist-action">
+                                    <button
+                                        type="button"
+                                        className="video-action-button"
+                                        aria-label="Add to playlist"
+                                        aria-expanded={showPlaylistMenu}
+                                        onClick={() => setShowPlaylistMenu((prev) => !prev)}
+                                    >
+                                        <ListPlus size={18} strokeWidth={2} />
+                                    </button>
 
-                        <button
-                            className={
-                                isFavourite(video.id)
-                                    ? "video-action-button active"
-                                    : "video-action-button"
-                            }
-                            onClick={() => toggleFavourite(video.id)}
-                        >
-                            {isFavourite(video.id) ? <Heart
-                                size={18}
-                                fill={isFavourite(video.id) ? "currentColor" : "none"}
-                                strokeWidth={2}
-                            /> : <Heart
-                                size={18}
-                                fill={isFavourite(video.id) ? "currentColor" : "none"}
-                                strokeWidth={2}
-                            />}
-                        </button>
+                                    {showPlaylistMenu && (
+                                        <div className="playlist-menu">
+                                            <div className="playlist-menu-title">
+                                                Add to Playlist
+                                            </div>
 
-                        <button
-                            className={
-                                isWatchLater(video.id)
-                                    ? "video-action-button active"
-                                    : "video-action-button"
-                            }
-                            onClick={() => toggleWatchLater(video.id)}
-                        >
-                            {isWatchLater(video.id) ? <Bookmark size={18}
-                                fill={isWatchLater(video.id) ? "currentColor" : "none"}
-                                strokeWidth={2} /> : <Bookmark size={18}
-                                    fill={isWatchLater(video.id) ? "currentColor" : "none"}
-                                    strokeWidth={2} />}
-                        </button>
+                                            {playlists.length === 0 ? (
+                                                <div className="playlist-menu-empty">
+                                                    <p>No playlists yet.</p>
 
-                        {/* PLAYLIST */}
-                        <div className="playlist-action">
-                            <button
-                                type="button"
-                                className="video-action-button"
-                                onClick={() => setShowPlaylistMenu((prev) => !prev)}
-                            >
-                                <ListPlus size={18} strokeWidth={2} />
-                            </button>
+                                                    <Link to="/playlists">
+                                                        Create Playlist
+                                                    </Link>
+                                                </div>
+                                            ) : (
+                                                playlists.map((playlist) => {
+                                                    const alreadyAdded =
+                                                        playlist.videoIds.includes(video.id);
 
-                            {showPlaylistMenu && (
-                                <div className="playlist-menu">
-                                    <div className="playlist-menu-title">
-                                        Add to Playlist
-                                    </div>
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={playlist.id}
+                                                            className={
+                                                                alreadyAdded
+                                                                    ? "playlist-menu-item added"
+                                                                    : "playlist-menu-item"
+                                                            }
+                                                            onClick={() => {
+                                                                if (alreadyAdded) {
+                                                                    removeFromPlaylist(
+                                                                        playlist.id,
+                                                                        video.id
+                                                                    );
+                                                                } else {
+                                                                    addToPlaylist(
+                                                                        playlist.id,
+                                                                        video.id
+                                                                    );
+                                                                }
+                                                            }}
+                                                        >
+                                                            <span>
+                                                                {alreadyAdded ? "✓" : <Play size={18} strokeWidth={2} />}
+                                                            </span>
 
-                                    {playlists.length === 0 ? (
-                                        <div className="playlist-menu-empty">
-                                            <p>No playlists yet.</p>
+                                                            <span>{playlist.name}</span>
 
-                                            <Link to="/playlists">
-                                                Create Playlist
-                                            </Link>
+                                                            {alreadyAdded && (
+                                                                <small>Added</small>
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })
+                                            )}
                                         </div>
-                                    ) : (
-                                        playlists.map((playlist) => {
-                                            const alreadyAdded =
-                                                playlist.videoIds.includes(Number(video.id));
-
-                                            return (
-                                                <button
-                                                    type="button"
-                                                    key={playlist.id}
-                                                    className={
-                                                        alreadyAdded
-                                                            ? "playlist-menu-item added"
-                                                            : "playlist-menu-item"
-                                                    }
-                                                    onClick={() => {
-                                                        if (alreadyAdded) {
-                                                            removeFromPlaylist(
-                                                                playlist.id,
-                                                                video.id
-                                                            );
-                                                        } else {
-                                                            addToPlaylist(
-                                                                playlist.id,
-                                                                video.id
-                                                            );
-                                                        }
-                                                    }}
-                                                >
-                                                    <span>
-                                                        {alreadyAdded ? "✓" : <Play size={18} strokeWidth={2} />}
-                                                    </span>
-
-                                                    <span>{playlist.name}</span>
-
-                                                    {alreadyAdded && (
-                                                        <small>Added</small>
-                                                    )}
-                                                </button>
-                                            );
-                                        })
                                     )}
-                                </div>
-                            )}
-                        </div>
+                                </div>}
+                            </>
+                        )}
 
                         <button
                             type="button"
+                            aria-label="Share video"
                             className="video-action-button"
                             onClick={handleShare}
                         >
@@ -425,24 +426,34 @@ function VideoPlayer({ video }) {
 
             {/* Recommended Videos */}
 
-            {recommendedVideos.length > 0 && (
-
-                <section className="related-videos-section">
-                    <h2>Recommended for You</h2>
-
-                    <div className="video-grid">
-                        {recommendedVideos.map((item) => (
-                            <VideoCard
-                                key={item.id}
-                                video={item}
-                            />
-                        ))}
-                    </div>
-                </section>
-
-            )}
-
+            <RelatedVideos video={video} />
         </main>
+    );
+}
+
+function RelatedVideos({ video }) {
+    const remote = video.source === "api";
+    const result = useCatalog("list", remote ? { category: video.category } : null);
+    const items = (remote ? result.data?.videos ?? [] : videos).filter(item => item.id !== video.id);
+    if (!items.length && (!remote || result.status === "success")) return null;
+
+    return (
+        <section className="related-videos-section">
+            <h2>Recommended for You</h2>
+            {remote ? (
+                <CatalogResults result={result} label="related videos" preview>
+                    {() => <RelatedGrid items={items} />}
+                </CatalogResults>
+            ) : <RelatedGrid items={items} />}
+        </section>
+    );
+}
+
+function RelatedGrid({ items }) {
+    return (
+        <div className="video-grid">
+            {items.map(item => <VideoCard key={item.id} video={item} />)}
+        </div>
     );
 }
 

@@ -578,12 +578,248 @@ session options and baseline defects. Each subsequent step needs owner approval.
   and 99 backend tests passed. Phase 6 concurrency and both consistency
   audits passed. See [final results and limitations](docs/FRONTEND_INTEGRATION.md#step-912-final-verification).
 
-Approve connected testing separately. Phase 10 connects the catalog, then
-interactions and history, then playlists.
+## Phase 10 — Frontend feature integration (complete)
+
+- [x] 10.1 Architecture and API readiness review at `0a7d096`. Clean main
+  baseline. All 169 frontend and 55 backend offline tests passed. Build and
+  whitespace checks passed. Lint retained the two known warnings in
+  server/server.js and src/context/VideoContext.jsx. No connected tests ran.
+  Only project instructions and this roadmap changed.
+
+Integration proceeded from catalog and playback to interactions, history
+and playlists. The initial assessment below describes the Phase 9 baseline.
+Use the [API contract](server/docs/API.md), [readiness findings](server/docs/READINESS.md)
+and [feature map](docs/FRONTEND_INTEGRATION.md#feature-map) alongside this plan.
+
+### Initial architecture assessment
+
+Eight pages import the ten records in src/data/videos.js. Home derives a
+hero, trending strip, recommendations and category grid locally. It assumes
+a featured record and uses a 700 ms timer. Explore mirrors initial URL
+parameters in component state, searches titles and sorts abbreviated view
+strings or numeric IDs. Trending renders its own cards. Video looks up a
+numeric route, mounts a keyed iframe player, records local history on mount
+and shares the full URL. PlaylistDetails resolves local IDs in stored order.
+
+VideoContext manages device collections through useLocalStorage. Numeric
+coercion in its actions and numeric filtering in storage would corrupt or
+discard ObjectIds. Sidebar counts currently use array lengths. Account
+collections need server totals. Authentication is already integrated and
+must remain memory-only. No replacement client or separate login state is needed.
+
+| Surface | Contract relative to /api | Integration rule |
+| --- | --- | --- |
+| Home, Explore, category, related | Public GET /videos with search, category, sort, page and limit | Read videos and pagination. Omit All. Exclude the current video from related results. No personalized recommendations endpoint exists. |
+| Hero and Trending | Public GET /videos/featured?limit=1 and /videos/trending | Latest featured and popular trending. Hide an empty hero and isolate failures by section. |
+| Player and views | Public GET /videos/V and bodyless POST /videos/V/view | Detail returns video. A successful view returns a partial video with _id, title and views. Update only the counter. |
+| Account player state | GET /videos/V/interactions | Read isLiked, isFavorite, isWatchLater, hasWatched, watchCount and lastWatchedAt under interactions. |
+| Toggles | Bodyless POST or DELETE /videos/V/like, /favorite or /watch-later under the same video | Use liked and likes, isFavorite or isWatchLater. Do not infer membership from a single page. |
+| Personal lists | GET /users/me/likes, /users/me/favorites, /users/me/watch-later, /users/me/history | Unwrap videos[].video and preserve likedAt, favoritedAt, savedAt or lastWatchedAt with watchCount. Preserve recency order and the /favourites UI spelling. |
+| History | POST /videos/V/history, DELETE /users/me/history/V or /users/me/history | Read history.video as an ID, watchCount and lastWatchedAt. Removal returns removed. Clear returns deletedCount across all pages. |
+| Playlist lists | Required GET /playlists/me and optional GET /playlists/public | Read playlists and totalPlaylists. Owner videoCount counts stored slots. Public counts visible entries and thumbnail may be null. Neither summary supplies membership IDs. |
+| Playlist detail | Optional GET /playlists/P | Ordered playlist.videos, isOwner and totalVideos. Inaccessible private records return 404. |
+| Playlist writes | Account POST /playlists, owner PATCH or DELETE /playlists/P, owner POST or DELETE /playlists/P/videos/V | Create and edit return playlist. Delete and membership writes return messages. Refresh affected lists and detail. |
+
+V and P represent validated 24-hex IDs. Optional reads use the current
+session when present. Invalid credentials must never trigger a silent guest
+retry. All personal operations require authentication. Admin video writes
+remain in Phase 11. There is no notification API or dedicated liked page.
+
+### Proposed implementation and acceptance checkpoints
+
+- [x] **10.2 Catalog contract and identity adapters** (offline).
+  src/api/videoService.js accepts the existing request function for public
+  list, featured, trending, detail and view operations. Pass normalized API
+  sort names and a plain query object. The view response yields only id and
+  views. Nothing dispatches a view automatically. src/utils/video.js keeps
+  static numeric IDs and display labels separate from normalized API string
+  IDs, optional legacyId, numeric counters and UTC dates. It validates
+  publication, HTTPS thumbnails and supported YouTube embeds.
+  All ten static records and five documented response examples passed.
+  All 199 frontend tests (30 new) and 55 backend offline tests passed.
+  Syntax, build and whitespace checks passed. Lint retained two known
+  warnings. No UI, guest storage or live backend integration in this step.
+- [x] **10.3 Guest compatibility and request lifecycle** (offline).
+  The five streamly-* keys retain numeric IDs and local playlist metadata.
+  Separate vidtube-guest-v1: keys record API IDs and positions, grouped by
+  local playlist ID for membership. IDs are classified before conversion.
+  Keep the six most recent per source to avoid evicting legacy history
+  when API activity begins. Present six overall. Static pages skip unresolved
+  IDs without deleting them. Storage writes remain best effort.
+  useApiQuery accepts stable read services, flat filters or a string ID,
+  and public, optional or required access. Null disables the query. Explicit
+  retry is read-only. Session changes cancel private and optional work,
+  including same-account replacement. Late responses cannot publish.
+  All 217 frontend tests (18 new) and 55 backend offline tests passed.
+  Syntax, build and whitespace passed. Lint retained two known warnings.
+  Isolated Chrome with synthetic sessions verified mixed references, reload,
+  legacy playback routes, playlist order, stale reads and switching without
+  network API calls. Live catalog rendering remains pending.
+- [x] **10.4 Public catalog and navigation** (static, mocked and isolated live verification).
+  Home loads featured, trending and latest independently. Recommendations
+  prefer non-trending items from the first page. Explore, Category and
+  Trending use URL pagination. Explore debounces search for 300 ms and
+  resets page on filter changes. Newest maps to latest and mostViewed to
+  popular. Oldest is supported. Existing title options sort only complete
+  result sets. Partial pages prompt a narrower search or another sort.
+  Confirm the preferred long-term title controls with the owner.
+  Missing configuration selects static browsing. A configured API error
+  or empty feed never substitutes local records. The player still handles
+  static IDs only until 10.5. No view or history writes were connected.
+  Chrome verified both modes, five widths, search history, paging, missing
+  hero, section retry, empty and stale results. All 227 frontend tests
+  (10 new) and 55 backend offline tests passed. Build and whitespace passed.
+  Lint retained two known warnings. A fresh local MongoDB replica set
+  and Express served an empty catalog, then 26 published videos and one
+  hidden fixture. Public lists excluded the hidden video and its detail
+  returned 404. Chrome checked featured and trending results, category
+  paging, Back/Forward, search, popular sorting and out-of-range recovery.
+  Home, Explore, Category and Trending had no horizontal overflow at
+  320, 375, 768, 1024 and 1440 px. All 34 API requests were credential-free
+  GETs. Collection contents stayed unchanged after seeding. Temporary
+  services stopped and ports were released. Playback remains unverified.
+- [x] **10.5 Playback and public views** (after 10.4).
+  Public detail, related cards, numeric playback, guest
+  controls and clean share links passed mocked Chrome checks. Long
+  descriptions now wrap. Checked five widths, stale reads, 400/404,
+  429 and retry. The real limiter rejected request 31 on a local stub.
+  235 frontend and 55 backend offline tests passed. The approved trigger
+  is the first YouTube PLAYING event per API video navigation. Chrome
+  with simulated SDK callbacks and API responses verified one POST across
+  pause, resume and player retry, plus confirmed count display. A blocked
+  SDK leaves the iframe available without inferring a view.
+  Chrome with simulated YouTube events, real Express and a fresh local
+  replica set confirmed three successful view writes across three watches.
+  Only two counters changed (0 to 2 and 200 to 201). Player retry, stale
+  callbacks and static playback added no views. Invalid IDs returned 400,
+  unpublished content returned 404 and POST 31 returned 429. All ports
+  were released. External YouTube playback remains unverified.
+  Keep loading and missing states outside the keyed player. Preserve image
+  fallback, related links and guest controls. Strip private playlist context
+  from shared links. Never retry an uncertain public view.
+  Frame load alone cannot prove playback. Test one view dispatch per intended
+  watch under StrictMode, remounts, rapid navigation and timeouts. Verify
+  400, 404 and the 30/minute per-IP view quota. Check isolated catalog and
+  playback behavior before connecting account writes.
+- [x] **10.6 Account interactions** (after 10.5).
+  Implemented for signed-in viewers on API video pages. Numeric videos
+  retain local controls. Confirmed Like, Favourite and Watch Later requests
+  use the authenticated client. A status read reconciles uncertain writes.
+  Mocked Chrome checks passed for guest restoration, two accounts, delayed
+  logout, concurrent buttons, duplicate clicks, lost responses, 401, 404,
+  409, 429 and recovery. All 242 frontend and 55 offline backend tests
+  passed. Build passed and lint retained two known warnings.
+  Isolated Chrome, Express and MongoDB verification passed with two
+  synthetic accounts. Five database snapshots confirmed unique membership
+  and correct like totals through concurrent adds, duplicates and removals.
+  A delayed Watch Later response crossed logout without affecting the next
+  account. Guest storage was restored unchanged. All three additions on
+  an unpublished video returned 404. History and playlists stayed empty.
+  Load current video status only for signed-in viewers. Route guest actions
+  to the local store. Lock each pending action by session, video and operation.
+  Prefer confirmed writes. If toggles are optimistic, keep a prior snapshot
+  and roll back a definitive rejection only for the same active operation.
+  Test double clicks, two accounts, stale responses, publication changes,
+  conflicts and logout while pending. Reconcile ambiguous results by reading.
+- [x] **10.7 Personal collections and history** (after 10.6).
+  Implemented account and guest library pages, including /likes and
+  /history, scoped sidebar totals and six recent items on Home. Account
+  history and public views use separate requests on first PLAYING.
+  Account history writes run in order within a session. Clear prompts
+  specify account or browser scope. Mocked Chrome checks passed for
+  repeat watches, pagination, last-row removal, guest restoration,
+  account switching, scoped clears, empty lists and 429 recovery.
+  251 frontend and 55 offline backend tests passed. Isolated Chrome,
+  Express and MongoDB verification passed with two synthetic accounts.
+  Simulated PLAYING events produced four public views and three personal
+  watches. Six database snapshots confirmed correct counters, unique
+  membership and scoped clearing. Removing the final page-two item in
+  each list returned to page one. Home showed six recent videos. Clearing
+  one account included an unpublished entry and preserved the other
+  account and guest data. All temporary ports were released.
+  Connect Favourites, Watch Later, liked state, sidebar totals and Home's
+  recent six. Separate public views from account watch counts. Link history
+  to the agreed playback event. Confirm destructive clears with their scope.
+  Test last-row removal, paging, repeat watches, empty results and guest
+  restoration. Verify interaction consistency in isolation when approved.
+- [x] **10.8 Playlist management** (after 10.7).
+  Implemented authenticated pagination, creation, optional-auth detail,
+  owner-only metadata edits and confirmed deletion. New account playlists
+  default to private. Guest playlists remain local. Chrome with mocked
+  responses verified draft retention, duplicate submission prevention,
+  stale edits, private 404s, public read-only access, account switching,
+  guest restoration and layout at five widths. All 260 frontend and 55
+  offline backend tests passed. Build passed with two existing lint warnings.
+  Preflight reads detect changed metadata before edits and deletes. The
+  API does not accept a client version, so a competing change between
+  that read and the server's write check is still possible.
+  Isolated Chrome, Express and MongoDB verification passed with two
+  synthetic accounts. Double submission created one private playlist.
+  Pagination, guest restoration, public read-only access, private 404s,
+  owner-only writes and deletion confirmation passed. Concurrent PATCH
+  requests produced one success and one 409. The stale draft was retained.
+  All 11 seeded playlists and 27 video records remained unchanged.
+  Temporary services stopped and their ports were released.
+  Connect account list, creation, detail, metadata and deletion with owner
+  controls. Default to private. Validate trimmed names of 2–100 characters,
+  descriptions up to 500 and supported visibility. Retain creation input on
+  failure. Test ownership, optional auth, 404 privacy and simultaneous edits.
+- [x] **10.9 Playlist membership and playback** (after 10.8).
+  Implemented on-demand playlist selection, owner-only membership changes,
+  public discovery, Play All and ordered previous/next navigation. Guest
+  playlists retain numeric and API references locally. Membership conflicts
+  refresh the selected detail without retrying a write. Offline checks passed
+  with 270 frontend and 55 backend tests, build and whitespace checks.
+  Lint retained two known warnings. Isolated Chrome, Express and MongoDB
+  checks verified private access, non-owner denial, empty and missing
+  entries, duplicate and absent memberships, full capacity and reclamation
+  of one unpublished slot. The final audit of five playlists found no
+  violations or warnings. All 103 synthetic videos were unchanged. Player
+  navigation used a simulated YouTube SDK. External playback remains untested.
+- [x] **10.10 Final integration verification** (after 10.9).
+  All 270 frontend and 99 backend tests passed, along with Phase 6
+  concurrency and both consistency audits. Chrome covered guest and
+  authenticated journeys, session isolation, read recovery, ambiguous
+  mutations, keyboard focus and five widths. Added accessible names to
+  both guest playlist fields and repeated the checks. Production builds,
+  JavaScript syntax and whitespace passed. Lint retains two warnings.
+  All eight replica sets stopped and all 18 ports were released.
+  See [verification and deployment limits](docs/FRONTEND_INTEGRATION.md#phase-10-final-verification).
+
+### Shared implementation checks
+
+Use src/config/api.js and auth.request from useAuth for public, optional and
+required operations. Keep public data separate from session-specific state.
+Key reads by endpoint, normalized query and relevant session generation.
+Abort superseded work and reject stale completions even on same-user login.
+Reset private state synchronously on logout, replacement or invalidation.
+Never persist account collections or bearer data in guest storage.
+
+Use VideoCardSkeleton for initial loading, EmptyState for successful empty
+results and explicit retry for failed reads. Keep page errors separate from
+iframe errors. Distinguish a missing API configuration from a network failure.
+Keep static guest browsing available when unconfigured. Never replay a
+mutation on timeout or cancellation. Respect 429 and Retry-After when
+readable. Interaction and playlist quotas share 120 reads and 60 writes per
+minute. Avoid per-card status fan-out.
+
+Validate count as page length. Read currentPage, limit, totalVideos or
+totalPlaylists, totalPages, hasNextPage and hasPrevPage from pagination.
+Pages run from 1 to 10000. Normal limits are 1–50 with default 12, owner
+playlist lists default to 10 and playlist detail defaults to 20 with maximum
+100. Handle empty datasets and out-of-range pages independently.
+
+Extend the existing Node tests with mocked Fetch per step. Preserve the
+169-test frontend baseline covering configuration, transport, sessions,
+routes, registration, login, profile, credentials and guest storage.
+Run frontend tests, lint, build and whitespace checks after each change.
+For UI steps check mounted routes, keyboard focus, touch targets, navigation
+and layout at 320, 375, 768, 1024 and 1440 px. Use synthetic fixtures and
+fresh local replica sets only after explicit approval for connected work.
+Document external playback separately from iframe rendering.
 
 ## Proposed Upcoming Phases
 
-- [ ] Phase 10: Frontend feature integration
 - [ ] Phase 11: Admin dashboard
 - [ ] Phase 12: Security, performance and final testing
 - [ ] Phase 13: Production deployment
@@ -605,7 +841,8 @@ Upcoming phases are provisional and require owner approval.
 
 ## Current Checkpoint
 
-Phase 9 is complete. Await owner approval for Phase 10.
+Phase 10 is complete. Await separate approval for the Git checkpoint
+and Phase 11. No production deployment was performed.
 
 - Phase 7 is complete. Phase 8 began with the API coverage review above.
 - Step 7.2 passed twice against an isolated local MongoDB database. Both runs

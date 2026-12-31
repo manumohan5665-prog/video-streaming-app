@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { getStorage, setStorage } from "../utils/storage";
+import { readGuestCollection, saveGuestChanges } from "../utils/guestVideos";
 
-export default function useLocalStorage(key, initialValue) {
-    const [value, setValue] = useState(() => getStorage(key, initialValue));
+export default function useLocalStorage(key) {
+    const [value, setValue] = useState(() => readGuestCollection(key));
     const previous = useRef(value);
 
     // Only write committed changes, never mount-time fallbacks or updater functions.
     useEffect(() => {
         if (previous.current !== value) {
-            setStorage(key, value);
+            saveGuestChanges(key, previous.current, value);
             previous.current = value;
         }
     }, [key, value]);

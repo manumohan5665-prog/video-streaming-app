@@ -42,8 +42,12 @@ export function getApiConfig() {
     return createApiConfig(import.meta.env?.VITE_API_BASE_URL, import.meta.env?.DEV);
 }
 
+export function isObjectId(id) {
+    return typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
+}
+
 function objectId(id) {
-    if (typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id)) {
+    if (!isObjectId(id)) {
         throw new Error("Expected a 24-character hexadecimal ObjectId.");
     }
     return id;

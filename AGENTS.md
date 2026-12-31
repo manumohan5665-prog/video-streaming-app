@@ -54,7 +54,28 @@ Respect the existing project architecture.
 - Read docs/FRONTEND_INTEGRATION.md for verification results and deployment limitations.
 - Preserve memory-only authentication, the existing UI and local guest collections.
 - Run node --test tests/*.test.js from the repository root for frontend regression.
-- Await approval for Phase 10 before connecting catalog, interactions and playlists.
+- Phase 10 frontend feature integration is complete. Static, mocked and isolated live catalog checks passed.
+- Count the first YouTube PLAYING event per API video navigation. Isolated
+  database checks used simulated YouTube callbacks.
+- Step 10.6 account interactions passed offline and isolated live checks.
+- Step 10.7 personal collections passed offline and isolated live checks.
+  Keep guest data separate and never replay
+  an uncertain history increment. Confirm the scope before clearing history.
+- Step 10.8 playlist management passed offline and isolated live checks.
+  Only owners may edit or delete account playlists.
+- Step 10.9 membership, public discovery and ordered playlist navigation
+  passed offline and isolated live checks. External YouTube playback remains
+  unverified.
+- Step 10.10 passed 270 frontend tests, 99 backend tests, Phase 6 concurrency
+  and both consistency audits. See docs/FRONTEND_INTEGRATION.md for limits.
+  Await separate approval for the Git checkpoint and for Phase 11.
+- Use useApiQuery for reads with stable service functions and explicit access.
+  Keep view increments and all other writes outside read hooks.
+- Reuse src/config/api.js, the centralized Fetch client and session-aware useAuth request.
+- Keep API ObjectIds distinct from numeric local IDs. Preserve the static dataset,
+  numeric guest collections and existing routes. Never automatically upload,
+  merge or delete guest data when authentication changes.
+- Keep account data in memory and discard stale results on session changes.
 - Preserve and review the existing Playlist model.
 
 ## 4. Development Workflow

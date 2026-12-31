@@ -1050,6 +1050,7 @@ img {
 }
 
 .category-button {
+    min-height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1277,6 +1278,7 @@ img {
 }
 
 .explore-search input {
+    min-width: 0;
     flex: 1;
 
     height: 48px;
@@ -1299,6 +1301,7 @@ img {
 }
 
 .explore-search button {
+    flex-shrink: 0;
     width: 55px;
 
     border: none;
@@ -1408,6 +1411,34 @@ img {
 .sort-container select:focus {
     border-color: #555;
 }
+
+.catalog-pages, .catalog-error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 24px 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.catalog-pages button, .catalog-error button {
+    padding: 0 16px;
+    min-height: 44px;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-secondary);
+    border-radius: var(--radius-round);
+}
+
+.catalog-pages button:disabled { opacity: .5; cursor: default; }
+.catalog-pages button:enabled:hover, .catalog-error button:hover { background: var(--bg-hover); }
+.sort-container select, .clear-filters-button { min-height: 44px; }
+.explore-search :focus-visible, .explore-filters :focus-visible, .catalog-pages :focus-visible,
+.catalog-error :focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.results-search-text, .home-hero-content, .trending-card-info, .video-details { overflow-wrap: anywhere; }
+.explore-results-header { gap: 12px; flex-wrap: wrap; }
 
 /* =========================
    TRENDING
@@ -1610,6 +1641,10 @@ img {
     margin-bottom: 40px;
 }
 
+.video-page-info {
+    overflow-wrap: anywhere;
+}
+
 .video-page-title {
     margin-bottom: 18px;
 
@@ -1649,6 +1684,25 @@ img {
     flex-wrap: wrap;
 
     gap: 8px;
+}
+
+.interaction-notice {
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    font-size: 14px;
+}
+
+.interaction-notice button {
+    color: inherit;
+    background: transparent;
+    text-decoration: underline;
+    padding: 10px;
+    cursor: pointer;
+}
+
+.video-action-button:disabled {
+    opacity: 0.55;
+    cursor: wait;
 }
 
 .video-action-button {
@@ -1794,6 +1848,15 @@ img {
     gap: 12px;
 }
 
+.account-playlist-form {
+    flex-wrap: wrap;
+}
+
+.playlist-card-content, .playlist-details-header {
+    overflow-wrap: anywhere;
+}
+
+.playlist-form select,
 .playlist-form input {
     flex: 1;
     min-width: 0;
@@ -1805,6 +1868,11 @@ img {
     color: white;
 }
 
+.account-playlist-form input {
+    flex-basis: 160px;
+}
+
+.playlist-form select:focus,
 .playlist-form input:focus {
     border-color: var(--primary);
 }
@@ -1820,6 +1888,15 @@ img {
 
 .playlist-form button:hover {
     background: #d9002b;
+}
+
+.playlist-form button[value="delete"] {
+    background: #303030;
+}
+
+.playlist-form button:disabled {
+    opacity: 0.6;
+    cursor: wait;
 }
 
 /* Playlist heading */
@@ -1864,6 +1941,23 @@ img {
     display: flex;
     align-items: center;
     gap: 12px;
+}
+
+.library-item {
+    min-width: 0;
+}
+
+.library-item-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+.library-item-actions button {
+    margin-left: auto;
 }
 
 .clear-history-button {
@@ -2043,6 +2137,41 @@ img {
     position: relative;
 }
 
+.playlist-chooser {
+    order: 10;
+    flex-basis: 100%;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    min-width: 0;
+}
+
+.playlist-chooser select,
+.playlist-chooser button {
+    max-width: 100%;
+    min-width: 0;
+    background: #181818;
+    color: white;
+    border: 1px solid #444;
+    border-radius: 7px;
+    padding: 10px;
+    cursor: pointer;
+}
+
+.playlist-chooser button:disabled,
+.remove-playlist-video:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.playlist-player-info, .video-actions {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .playlist-menu {
     position: absolute;
     top: calc(100% + 10px);
@@ -2120,6 +2249,9 @@ img {
 }
 
 .play-playlist-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     margin-bottom: 30px;
     padding: 11px 20px;
     border: none;
@@ -2950,6 +3082,10 @@ img {
 @media (max-width: 650px) {
     .playlist-form {
         flex-direction: column;
+    }
+
+    .account-playlist-form input {
+        flex-basis: auto;
     }
 
     .playlist-form button {
