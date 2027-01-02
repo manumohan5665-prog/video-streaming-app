@@ -163,7 +163,13 @@ const videoSchema = new mongoose.Schema(
     }
 );
 
-// Database indexes
+// Match latest and reverse (oldest) pagination, including tied timestamps.
+videoSchema.index({
+    isPublished: 1,
+    createdAt: -1,
+    _id: -1,
+});
+
 videoSchema.index({
     isPublished: 1,
     category: 1,

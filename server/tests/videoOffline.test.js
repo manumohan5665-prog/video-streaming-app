@@ -113,6 +113,14 @@ test("all public reads explicitly select safe fields and require a scalar public
     assert.deepEqual(count.mock.calls.map(c => c.arguments[0]), list.mock.calls.map(c => c.arguments[0]));
 });
 
+test("video publication index follows the complete recency order without requiring a category", () => {
+    const index = Video.schema.indexes().find(([keys]) =>
+        Object.keys(keys).join(",") === "isPublished,createdAt,_id");
+    assert.ok(index);
+    assert.deepEqual(index[0], { isPublished: 1, createdAt: -1, _id: -1 });
+    assert.ok(!index[1].unique && !index[1].sparse && !index[1].partialFilterExpression);
+});
+
 test("search is literal, category normalized and stable sort and pagination reach the driver", async t => {
     const list = t.mock.method(Video.collection, "find", () => ({ toArray: async () => [] }));
     t.mock.method(Video.collection, "countDocuments", async () => 7);

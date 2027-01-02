@@ -79,7 +79,19 @@ Respect the existing project architecture.
   Step 11.4 confirms publication, unpublication and deletion separately.
   Keep the private preflight check and never automatically replay a write.
   Step 11.5 passed isolated lifecycle verification and both audits.
-  Await separate approval for Git operations and Phase 12.
+  Phase 11 was committed and synchronized at e4a1244.
+- Phase 12 is complete. Step 12.1 established the offline baseline and proposed
+  the remaining sequence in ROADMAP.md. Step 12.2 verified the origin policy
+  and browser quota headers. See server/docs/READINESS.md for CORS_ORIGINS.
+  Step 12.3 reviewed all 39 operations. Step 12.3A updated dependencies.
+  Both full and runtime audits passed. Keep Vite off untrusted networks.
+  Step 12.4 measured frontend and isolated database performance. See
+  docs/FRONTEND_INTEGRATION.md and server/docs/READINESS.md for results.
+  Step 12.4A added the Video publication and recency index with an _id
+  tie-breaker. Like indexes remain unchanged. Step 12.5 passed all 398
+  permanent tests, Phase 6 concurrency, live Chrome and both audits.
+  Await approval for the Git checkpoint and separately for Phase 13.
+  Keep database tests, dependency changes and deployment separately approved.
 - Use useApiQuery for reads with stable service functions and explicit access.
   Keep view increments and all other writes outside read hooks.
 - Reuse src/config/api.js, the centralized Fetch client and session-aware useAuth request.

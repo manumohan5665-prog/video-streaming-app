@@ -1,10 +1,74 @@
 # VidTube frontend integration plan
 
-Phases 9 through 11 are complete. The earlier feature map records the starting
+Phases 9 through 12 are complete. The earlier feature map records the starting
 point. See [Phase 10 final verification](#phase-10-final-verification) for
 the current integration and limits.
 
 Step 9.1 rechecked the Phase 8 map at `5273e53` on 2026-12-29. No React files changed. Use the [HTTP reference](../server/docs/API.md) for examples, validation, error statuses and quotas. Paths are relative to `/api`. Account means a current bearer session. For optional auth, guests omit the header entirely.
+
+## Step 12.5 acceptance
+
+The production build passed static Chrome checks for Home, Explore, empty
+search and Back, guest profile redirection, Tab from login email to password
+and signup rendering. Home, Explore, login and signup fit at 320, 375, 768,
+1024 and 1440 CSS pixels without horizontal overflow. External HTTPS assets
+were blocked. In a separate API-configured build, mocked Explore requests
+progressed from network failure through 429 and 503 to a successful empty
+page on manual retries. No extra requests or local catalog fallback appeared.
+The first mock run did not install the Fetch stub. Enabling the Chrome Page
+domain before injection corrected the harness and the rerun passed.
+
+Live Chrome used Vite on localhost:5173 and a separate loopback Express
+origin with synthetic accounts. Signup, rejection of an incorrect password,
+login recovery, profile editing, logout and ordinary-user denial at /admin
+passed. The administrator created a draft, cancelled deletion with Escape,
+published, unpublished and deleted it. Focus returned to the Delete button.
+Public detail returned 404, 200 and 404 across the visibility transitions.
+A numeric guest favourite survived account changes. Reload returned the
+protected route to login. Home, profile editing, the dashboard, draft form
+and confirmation dialog fit at the five widths above. Vite reported the
+existing /public/favicon.svg path warning during development.
+
+These checks cover headless Chrome on one machine. Physical devices, screen
+readers, other browser engines, real external playback, production traffic,
+hosting configuration and database failover remain unverified.
+
+## Step 12.4 frontend performance
+
+Home now loads with the application. Its Continue Watching section already
+imports Library, so the History, Likes, Favourites and Watch Later routes
+can reuse that code without a separate lazy import. Other pages remain lazy.
+The change affects loading only. No collection data is prefetched or cached.
+
+The default production build measured 359,564 bytes of directly referenced
+JS and CSS (111,469 gzip) versus 345,820 (107,931 gzip) in Step 12.1.
+All JS and CSS combined measured 433,318 bytes (140,349 gzip) versus
+436,501 (144,119 gzip) in Step 12.1. Dependency updates intervened.
+With identical Step 12.3A dependencies and static in-memory builds, the
+route change alone increased initial gzip size from 108,176 to 111,454
+bytes and reduced total gzip size from 144,587 to 140,338 bytes.
+
+Headless Chrome loaded production output on loopback with cache disabled.
+Each route had one warm-up and five measured direct navigations. Times are
+medians in milliseconds from navigation start to the first matching DOM
+element (hero, first card, email input or collection heading). Guest storage
+was empty. API mode used immediate synthetic Fetch responses. The comparison
+used the committed App.jsx and the updated App.jsx with the same toolchain.
+
+| Route | Static before / after | Mock API before / after | JS + CSS requests before / after | API calls each run in mock mode |
+| --- | --- | --- | --- | --- |
+| Home | 331.0 / 28.2 | 329.7 / 28.4 | 11 / 4 | 3 |
+| Explore | 329.4 / 328.6 | 332.7 / 334.1 | 9 / 5 | 1 |
+| Trending | 327.9 / 328.3 | 330.4 / 332.5 | 9 / 5 | 1 |
+| Login | 325.0 / 326.9 | 326.8 / 327.6 | 10 / 7 | 0 |
+| History | 324.9 / 23.9 | 328.3 / 23.0 | 10 / 4 | 0 |
+| Favourites | 323.9 / 24.3 | 334.4 / 23.0 | 11 / 4 | 0 |
+| Watch Later | 325.2 / 23.1 | 335.2 / 22.5 | 11 / 4 | 0 |
+
+API counts were unchanged. Home requested featured, trending and latest.
+Static mode issued no API reads. External HTTPS resources were blocked.
+The measurements exclude image completion, real network latency and player
+startup. They do not measure paint times or production service latency.
 
 ## Phase 11 dashboard
 
@@ -292,17 +356,19 @@ queries and fragments are rejected. Endpoint segments permit letters, digits
 and hyphens. Absolute URLs, duplicate prefixes, encoded paths and traversal
 are rejected. Future request code must also handle redirects safely.
 
-### Offline CORS review
+### Browser access (Step 12.2)
 
-Express fixes the allowed browser origin to `http://localhost:5173`, matching
-the default Vite origin. Other ports, 127.0.0.1 and IPv6 loopback are distinct
-origins. Use `npm run dev -- --port 5173 --strictPort` to avoid a port change.
-The installed cors middleware handles OPTIONS before routes, allows GET, HEAD,
-PUT, PATCH, POST and DELETE and reflects requested headers including
-Authorization and Content-Type. Bearer and JSON requests require cross-origin
-preflight. Before hosting, approve the exact Netlify or custom frontend origin
-on the backend or arrange same-origin routing. Verify preflight, actual response
-headers, quota header exposure and connectivity separately with authorization.
+Use `npm run dev -- --port 5173 --strictPort` and http://localhost:5173
+for the default development origin. In production use an HTTPS API address
+ending in /api. For same-origin hosting, route /api to Express and leave
+CORS_ORIGINS unset. For separate hosting set the server's CORS_ORIGINS to
+the exact frontend origins. See [server settings](../server/docs/READINESS.md#step-122-browser-access).
+
+The client omits credentials and sends Authorization for bearer sessions.
+Express permits Authorization and Content-Type on approved preflights.
+In loopback Chrome, localhost:5173 read a private 401 and all three quota
+headers on a 429. The browser blocked access from 127.0.0.1:5173.
+Earlier observations of hidden quota headers predate this change.
 
 ### Offline checks on 2026-12-30
 
@@ -908,7 +974,7 @@ Refresh export warning in src/context/VideoContext.jsx.
 - Set the public VITE_API_BASE_URL at build time to an HTTPS origin ending
   in /api. Without it guest browsing works but account operations cannot
   connect. Keep signing keys and database credentials server-side.
-- The existing Express CORS origin is http://localhost:5173. Before hosting,
+- The default development origin is http://localhost:5173. Before hosting,
   use a suitable same-origin proxy or configure the approved production
   origin. Verify HTTPS, SPA route fallback, proxy rate limits, private
   response caching and the target replica set before release.

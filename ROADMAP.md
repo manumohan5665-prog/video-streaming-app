@@ -859,9 +859,57 @@ Document external playback separately from iframe rendering.
   unpublishing and after deletion. All eight local replica sets shut
   down cleanly. See docs/FRONTEND_INTEGRATION.md for verification limits.
 
+## Phase 12 — Security, performance and final testing (complete)
+
+- [x] **12.1 Readiness baseline.** Started from clean main at e4a1244,
+  matching live origin/main. Node 24.18.0 passed 288 frontend and 56
+  backend offline tests. Build passed. Lint retained the unused catch
+  parameter and Fast Refresh warnings. See server/docs/READINESS.md for
+  loopback checks, bundle measurements and release decisions.
+- [x] **12.2 Browser and API configuration.** Production defaults to
+  same-origin access with optional exact HTTPS origins in CORS_ORIGINS.
+  Preserved localhost development. All 288 frontend and 62 offline backend
+  tests passed, including six new origin and header checks. Loopback Chrome
+  verified private 401 access, 429 quota headers and unrelated-origin blocking.
+  Production hosting and connected tests were outside this step.
+- [x] **12.3 Account and data safeguards.** Reviewed all 39 operations,
+  memory-only sessions, ownership, logging and quota assumptions. Removed
+  raw React error logging. All 288 frontend and 64 backend offline tests
+  passed. Full lockfile audits flagged three packages per project, including
+  a critical Vite development advisory. See server/docs/READINESS.md for
+  findings, remediation and limits.
+- [x] **12.3A Dependency remediation.** Updated Vite, React Router DOM,
+  Mongoose and Nodemon with their transitive dependencies. Both full and
+  production-only audits returned zero known vulnerabilities in each project.
+  All 288 frontend and 64 offline backend tests passed, along with build
+  and mocked Chrome checks. Step 12.5 verified the updated Mongoose version.
+- [x] **12.4 Performance measurements.** Compared the Step 12.1 asset
+  baseline and seven guest routes before and after loading Home and the
+  shared collection UI with the app. All 288 frontend and 64 backend offline
+  tests passed. See docs/FRONTEND_INTEGRATION.md for timings, request counts
+  and the initial transfer tradeoff. Seven isolated endpoint measurements
+  passed with 5,000 videos, 1,000 likes and 100 playlists. Catalog, draft
+  and liked video queries used blocking sorts. Playlist queries used ordered
+  indexes. See server/docs/READINESS.md for measurements and follow-up.
+  No schema or index changes. Both loopback ports were released.
+- [x] **12.4A Targeted index optimization.** Compared two additive indexes
+  with identical synthetic records. Added only the Video publication and
+  recency index. A second fresh replica set verified startup, pagination
+  and ordering. All 288 frontend and 65 backend offline tests passed.
+  Both replica sets shut down and all four ports were released. See
+  server/docs/READINESS.md for costs and remaining limitations.
+- [x] **12.5 Final acceptance.** All 288 frontend and 65 backend offline
+  tests passed. Lint retained two warnings. Production build, syntax,
+  whitespace, dependency trees, full and runtime audits passed. Static and
+  mocked Chrome checks passed. See docs/FRONTEND_INTEGRATION.md.
+  All 45 connected tests passed, bringing the total to 398. Phase 6
+  concurrency and live Chrome guest, user and admin workflows passed.
+  Playlist and interaction audits passed before and after browser testing.
+  All eight isolated replica sets exited cleanly and all 18 connected
+  test ports were released. See server/docs/READINESS.md for release risks.
+
 ## Proposed Upcoming Phases
 
-- [ ] Phase 12: Security, performance and final testing
 - [ ] Phase 13: Production deployment
 - [ ] Phase 14: Documentation and project completion
 
@@ -881,8 +929,9 @@ Upcoming phases are provisional and require owner approval.
 
 ## Current Checkpoint
 
-Phase 10 was committed and synchronized at 84d4e28. Phase 11 is complete
-and awaits a Git checkpoint. Phase 12 requires separate approval. No deployment was performed.
+Phase 11 was committed and synchronized at e4a1244. Phase 12 passed local
+acceptance. Git publication and Phase 13 await separate approval.
+No deployment was performed.
 
 - Phase 7 is complete. Phase 8 began with the API coverage review above.
 - Step 7.2 passed twice against an isolated local MongoDB database. Both runs

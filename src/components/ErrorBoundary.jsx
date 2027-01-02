@@ -16,8 +16,9 @@ class ErrorBoundary extends Component {
         };
     }
 
-    componentDidCatch(error, errorInfo) {
-        console.error("Streamly Error:", error, errorInfo);
+    componentDidCatch() {
+        // Render errors can contain account data or request details.
+        console.error("VidTube could not render this page.");
     }
 
     handleReload = () => {

@@ -4,6 +4,10 @@
 
 ## Reading the examples
 
+For cross-origin browser requests, consult the [origin policy](READINESS.md#step-122-browser-access).
+Allowed clients can send Authorization and Content-Type and read RateLimit,
+RateLimit-Policy and Retry-After when present. Cookie credentials are disabled.
+
 Each HTTP block gives the method, path, relevant headers and body. Use the origin above as Host and accept JSON. Omitted bodies are empty. No query parameters or pagination apply unless listed. Every path parameter named `:id` or `:videoId` is a 24-character hexadecimal MongoDB ObjectId. On video routes `:id` is the video. On playlist routes it is the playlist. A malformed ID returns 400 after any required authentication.
 
 | Access | Headers and role | Cache and errors |

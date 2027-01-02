@@ -4,22 +4,23 @@ Run from `server/` with the installed dependencies and Node.js 24.
 
 | Command | Scope | Expected result |
 | --- | --- | --- |
-| `npm run test:startup` | Offline configuration, mocked connection and model failures, bind errors, startup order, refusal checks, private JSON fallbacks and CORS preflight | 9 tests |
+| `npm run test:startup` | Offline configuration, mocked startup, refusal checks, private errors, logging, CORS, quotas and authentication boundaries | 17 tests |
 | `npm run test:auth:offline` | Validation, bcrypt confirmation, conditional writes, email quota, JWT, roles and parser privacy | 9 tests |
 | `npm run test:startup:integration` | Real startup, collections, email index, root and health including a simulated ping failure | 2 connected tests |
 | `npm run test:auth:integration` | All five auth routes, concurrent signup and email changes, quotas, isolation and session revocation | 9 connected tests |
 | `npm run test:playlists:offline` | Schema, controllers, middleware, audit fixtures and environment checks | 15 tests pass without MongoDB |
 | `npm run test:playlists:integration` | All eight playlist endpoints, privacy, authentication, validation and quotas | 5 HTTP tests pass |
 | `npm run test:playlists:concurrency` | Races, capacity, visibility, lifecycle cleanup and rollback | 8 tests pass |
-| `npm run test:videos:offline` | Routing, admin validation, projections, publication filters, sorting, pagination, views, parser privacy and refusal checks | 11 tests without MongoDB |
+| `npm run test:videos:offline` | Routing, admin validation, projections, publication filters, recency index, sorting, pagination, views, parser privacy and refusal checks | 12 tests without MongoDB |
 | `npm run test:videos:integration` | Full application, catalog, detail, roles, rejected writes, concurrent edits, lifecycle and view quota | 8 connected tests |
 | `npm run test:interactions:offline` | Routes, parser privacy, validation, indexes, aggregation, ownership, publication changes, transaction sessions and isolation guards | 12 tests without MongoDB |
 | `npm run test:interactions:integration` | All 14 interaction and collection routes, account restrictions, actual indexes, history and quotas | 7 connected tests |
 | `npm run test:interactions:concurrency` | Duplicate writes, conflicting mutations, history clearing, publication and status races and rollback | 6 connected tests |
 
-Step 11.2 adds two video tests for 101 total (56 offline and 45 connected). The fallback tests cover unmatched API
-requests, malformed URL parameters and an injected response error. Expect
-one generic unhandled request log from the injection. See the [API](../docs/API.md)
+Step 12.4A adds a video index check for 110 total (65 offline and 45 connected).
+The fallback tests cover unmatched API requests, malformed URL parameters
+and an injected response error whose fixed log message is captured and checked.
+See the [API](../docs/API.md)
 and [runtime acceptance plan](../docs/READINESS.md).
 
 The offline commands need no database or application credentials. Some open

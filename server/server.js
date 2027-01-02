@@ -1,6 +1,6 @@
 const express = require("express");
 const dotenv = require("dotenv");
-const cors = require("cors");
+const { browserAccess } = require("./config/browserAccess");
 const helmet = require("helmet");
 const mongoose = require("mongoose");
 
@@ -29,11 +29,7 @@ const app = express();
 // Middleware
 app.use(helmet());
 
-app.use(
-    cors({
-        origin: "http://localhost:5173",
-    })
-);
+app.use(browserAccess(process.env));
 
 // Playlist writes authenticate and set private headers before parsing JSON.
 app.use("/api/playlists", playlistRoutes);
